@@ -51,7 +51,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from vint import agree, certainty, resources, verify
+from vint import agree, certainty, resources, verify, watch
 from vint.chat_format import detect_lang
 from vint.family import LEVELS, fold, spec as level_spec
 
@@ -439,6 +439,7 @@ def understand_question(question, history, tools, lang, mode=None):
     """The question read (vint/understand.py); None for scan reports (tcpcat's modes)."""
     if mode in ("report", "analysis"):
         return None
+    watch.tell("reading")
     try:
         from vint.understand import understand
         return understand(question, history, tools, lang)
@@ -482,7 +483,7 @@ def gather_evidence(u, tools, research, lang, mode=None):
 def _try_passages(tr, ev, research):
     out = list(ev.passages()) if ev else []
     if research is not None and getattr(research, "facts", None):
-        out.append(("official sources", "", research.evidence()))
+        out += [("official sources", url, said) for url, said in research.passages()]
     for s in tr.segs:  # the try's own tool cards
         if "result" in s and s["result"].strip():
             out.append(("tool card", "", s["result"]))
@@ -494,6 +495,7 @@ def check_try(tr, u, ev, tools, question, research=None, premises=None):
         return None
     from vint import claims
     from vint.understand import known_terms
+    watch.tell("checking")
     text = " ".join(x["text"] for x in tr.segs if "text" in x)
     known, _ = known_terms(tools)
     return claims.check_answer(text, u, _try_passages(tr, ev, research), getattr(tools, "rfcs", None),

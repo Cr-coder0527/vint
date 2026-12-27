@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 
+from vint import watch
 from vint.neural import registry
 
 IDLE = float(os.environ.get("VINT_ENGINE_IDLE") or 600)  # seconds without a question before the memory is given back
@@ -105,6 +106,7 @@ class Client:
                 with other.lock:  # its answer ends first
                     other.stop()
         self.check()
+        watch.tell("waking")
         self.proc = subprocess.Popen(self.command or [registry.python(), "-u", WORKER, self.engine.path], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         self.messages = queue.Queue()

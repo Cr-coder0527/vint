@@ -24,6 +24,8 @@ import socket
 import subprocess
 import tempfile
 
+from vint import watch
+
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -578,6 +580,7 @@ class Tools:
             with open(scope, "w") as f:
                 f.write("\n".join(self.allow) + "\n")
             cmd = [exe, target, "-sT", "-sV", "-Pn", "--scope-file", scope, "-j", out] + (["-p", spec] if spec else [])
+            watch.tell("scanning")
             try:
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
                 report = json.load(open(out, encoding="utf-8"))

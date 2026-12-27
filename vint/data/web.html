@@ -19,6 +19,7 @@
   d.dataset.motion = p.motion === "reduce" || (p.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches) ? "reduce" : "full";
 })();
 </script>
+<script src="/character.js"></script>
 <style>
 /* ======================================================================
    Vint design system
@@ -224,7 +225,6 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 /* ---------------------------------------------------------------- home */
 .home { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: var(--s8) var(--s6) var(--s12); }
 .home-in { width: 100%; max-width: var(--thread-w); display: flex; flex-direction: column; align-items: center; }
-.home .logo { width: 44px; height: 60px; margin-bottom: var(--s5); }
 .home h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.6px; line-height: 1.2; text-align: center; }
 .home .sub { margin: var(--s2) 0 var(--s8); color: var(--text-2); font-size: var(--fs-lg); text-align: center; }
 .home .composer-slot { width: 100%; }
@@ -264,9 +264,11 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .msg.assistant { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .a-head { display: flex; align-items: center; gap: 10px; min-height: 24px; flex-wrap: wrap; }
 .a-head .who { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 600; }
-.a-head .who svg { width: 15px; height: 20px; }
+.a-head .who svg { width: 19px; height: 26px; }
 .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-xs); color: var(--text-2); min-width: 0; }
 .meta > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.meta .proved { display: inline-flex; align-items: center; gap: 5px; padding: 0; font: inherit; color: inherit; white-space: nowrap; text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
+.meta .proved:hover { color: var(--text); }
 .meta svg { width: 13px; height: 13px; color: var(--text-3); }
 .meta .src-engine svg { color: var(--success); }
 .meta .src-model svg { color: var(--primary-text); }
@@ -289,6 +291,16 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .kv dt { color: var(--text-2); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .list { margin: 0; padding-left: 18px; color: var(--text); }
+.proofs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.proofs li { display: grid; grid-template-columns: 16px 1fr; gap: 9px; }
+.proofs li > svg { width: 15px; height: 15px; margin-top: 2px; color: var(--text-3); }
+.proofs li > div { min-width: 0; overflow-wrap: anywhere; }
+.proofs b { font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.proofs p, .proofs cite { margin: 3px 0 0; font-size: var(--fs-xs); font-style: normal; color: var(--text-2); }
+.proofs blockquote { margin: 5px 0 0; padding: 1px 0 1px 11px; border-left: 2px solid var(--border-strong); color: var(--text-2); }
+.proofs .p-proven > svg, .proofs .p-proven b { color: var(--success); }
+.proofs .p-partly > svg, .proofs .p-partly b { color: var(--warning); }
+.proofs .p-against > svg, .proofs .p-against b { color: var(--error); }
 .list li { margin: 3px 0; }
 .list .muted, .muted { color: var(--text-2); }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -362,6 +374,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .code { margin: .5em 0 1.1em; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--code-bg); }
 .code .bar { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 6px 0 14px; font-size: var(--fs-xs); color: var(--text-2); background: var(--code-head); border-bottom: 1px solid var(--border); }
 .code pre { margin: 0; padding: 12px 16px; overflow: auto; font: var(--fs-sm)/1.6 var(--font-mono); tab-size: 4; color: var(--text); }
+.code pre code { padding: 0; border: 0; background: none; font-size: inherit; }
 .code.folded pre { max-height: 22.5em; overflow: hidden; position: relative; }
 .code .unfold { width: 100%; height: 32px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); background: var(--code-head); }
 .code .unfold:hover { color: var(--text); }
@@ -437,6 +450,22 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 @media (max-width: 767px) { .diff .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .diff .grid div { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; }
 .diff .grid b { display: block; font-size: var(--fs-lg); }
+
+/* ---------------------------------------------------------------- Vint, the character (/character.js), sitting on the composer */
+:root[data-theme="dark"] { --v-dots: #1f4fd1; } :root[data-theme="light"] { --v-dots: #527DFF; }
+.seat { width: 100%; max-width: var(--thread-w); display: flex; align-items: flex-end; gap: 8px; padding: 0 22px; margin-bottom: -3px; position: relative; z-index: 2; pointer-events: none; }
+.seat .vint { flex: none; width: 34px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; border-radius: var(--r-md); }
+.seat .vint svg { width: 100%; height: auto; }
+.says { margin-bottom: 14px; padding: 4px 11px; border-radius: 13px 13px 13px 4px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; opacity: 0; transform: translateY(4px); transition: opacity var(--t), transform var(--t); }
+.says.on { opacity: 1; transform: none; }
+#homeSlot .seat { justify-content: center; }
+#homeSlot .seat .vint { width: 92px; }
+#homeSlot .says { position: absolute; left: calc(50% + 54px); bottom: 46px; margin: 0; max-width: calc(50% - 60px); }
+.seat[hidden] { display: none; }
+@media (max-width: 640px) { /* no room beside a centred cat: it moves aside to speak */
+  #homeSlot .says { position: static; max-width: 0; max-height: 0; padding: 0; overflow: hidden; margin-bottom: 44px; font-size: var(--fs-xs); }
+  #homeSlot .says.on { max-width: 210px; max-height: none; padding: 6px 11px; }
+}
 
 /* ---------------------------------------------------------------- composer */
 .composer-wrap { flex: none; padding: 0 var(--s6) var(--s3); display: flex; flex-direction: column; align-items: center; }
@@ -541,7 +570,9 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .field.col { flex-direction: column; align-items: stretch; }
 .field.col .ctl { max-width: none; justify-content: flex-start; }
 .about-logo { display: flex; align-items: center; gap: 14px; padding: 16px 0 8px; }
-.about-logo svg { width: 34px; height: 46px; }
+.about-logo svg { width: 62px; height: 86px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; margin: 0 0 20px; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-2); }
+.legend li { display: flex; align-items: center; gap: 9px; } .legend svg { width: 22px; height: 30px; flex: none; }
 .about-logo b { font-size: var(--fs-xl); display: block; }
 .about-logo span { color: var(--text-2); font-size: var(--fs-sm); }
 
@@ -699,7 +730,6 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 
     <div class="view" id="homeView">
       <div class="home"><div class="home-in">
-        <svg class="logo" viewBox="12 6 40 54" aria-hidden="true"><path d="M13 26 L17 7 L28.5 17.5 H35.5 L47 7 L51 26 V43 C51 53 42.5 59 32 59 C21.5 59 13 53 13 43 Z" fill="var(--mark)"/><circle cx="23" cy="34.5" r="4" fill="var(--eyes)"/><circle cx="32" cy="34.5" r="4" fill="var(--eyes)"/><circle cx="41" cy="34.5" r="4" fill="var(--eyes)"/></svg>
         <h1 id="greeting"></h1>
         <p class="sub" data-t="ask"></p>
         <div class="composer-slot" id="homeSlot"></div>
@@ -713,6 +743,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 
     <div class="composer-wrap" id="dockSlot"><div class="inner" id="composerBox">
       <button class="to-bottom" id="toBottom" data-i="down" data-tip="bottom"></button>
+      <div class="seat" id="seat"><button type="button" class="vint" id="vint"></button><span class="says" id="says" role="status"></span></div>
       <form class="composer" id="composer" autocomplete="off">
         <div class="attachments" id="attachments"></div>
         <label class="sr" for="input" data-t="placeholder"></label>
@@ -768,7 +799,7 @@ const T = FR ? {
   copy: "Copier", copied: "Copié", retry: "Régénérer", exportMd: "Exporter en Markdown", del: "Supprimer", rename: "Renommer", pin: "Épingler", unpin: "Désépingler",
   exportConv: "Exporter", exportJson: "Exporter en JSON", exportPdf: ["Exporter en PDF", "par la fenêtre d'impression du navigateur"], delAsk: "Supprimer cette conversation ?", delSub: t => `« ${t} » sera supprimée de ce navigateur. Cette action est définitive.`,
   cancel: "Annuler", confirm: "Supprimer", close: "Fermer", stopped: "Réponse interrompue.", offline: "Le serveur Vint ne répond pas.",
-  engine: "Calcul déterministe", neural: "Modèle neuronal", both: "Calcul déterministe + modèle", noModel: "Sans le modèle", sourcedOnly: "Extraits de sources",
+  engine: "Calcul déterministe", neural: "Modèle neuronal", both: "Calcul déterministe + modèle", noModel: "Sans le modèle", rules: "Règles et fiches, sans modèle", sourcedOnly: "Extraits de sources",
   local: "Local", remote: "Serveur distant", details: "Détails",
   d: {model: "Modèle", level: "Niveau de réflexion", time: "Temps de réponse", engine: "Calcul déterministe", neural: "Modèle neuronal", net: "Recherche Internet", where: "Traitement", status: "Statut", cert: "Certitude",
       yes: "oui", no: "non", notUsed: "non utilisé", readN: n => `lecture du message (${n} passage${n > 1 ? "s" : ""})`, used: (n, k) => `utilisé : ${n} essai${n > 1 ? "s" : ""}${k ? `, essai ${k} retenu` : ""}`, interp: (k, of) => `interprétation : ${k} explication${k > 1 ? "s" : ""} retenue${k > 1 ? "s" : ""} sur ${of}`,
@@ -778,7 +809,7 @@ const T = FR ? {
       params: "Paramètres", quant: "Quantification", tools: "Outils utilisés", toolsNone: "aucun", toolKept: "", toolOther: "autre essai", gen: "Temps de génération", speed: "Vitesse", mem: "Mémoire", checks: "Contrôles",
       tokens: (n, k) => `${num(n)} jetons${k ? `, dont ${num(k)} de réflexion` : ""}`, tps: x => `${String(x).replace(".", ",")} jetons par seconde`, peak: x => `${x} au plus haut`, notMeasured: "non mesurée", noQuant: "aucune",
       counts: (v, s, h) => `${v} confirmée${v > 1 ? "s" : ""}, ${s} non confirmée${s > 1 ? "s" : ""}, ${h} contredite${h > 1 ? "s" : ""}`, unavailable: "modèle indisponible", license: "Licence", skipped: n => `${n} essai(s) sauté(s) faute de temps`},
-  st: {verified: "affirmations confirmées par les sources", ok: "non vérifiée", unconfirmed: "en partie non confirmée", unsure: "essais en désaccord", cannot_confirm: "abstention", no_answer: "pas de réponse", sourced: "extraits cités des sources", clarify: "question à préciser", calculated: "calculé et vérifié", computed: "calculé, sans second calcul", abstained: "opération non disponible"},
+  st: {verified: "affirmations confirmées par les sources", ok: "non vérifiée", unconfirmed: "en partie non confirmée", unsure: "essais en désaccord", cannot_confirm: "abstention", no_answer: "pas de réponse", sourced: "extraits cités des sources", clarify: "question à préciser", calculated: "calculé et vérifié", computed: "calculé, sans second calcul", abstained: "opération non disponible", judged: "verdict déduit de la fiche du service", guided: "commandes à lire et à lancer toi-même", unseen: "invisible d'ici : comment le voir", chat: "conversation"},
   live: {wait: "Lecture de la question…", net: "Recherche sur Internet…", tryN: (n, of) => `Essai ${Math.min(n + 1, of)} sur ${of}`, kept: "réponse retenue", differs: "dit autre chose", think: "réfléchit…", text: "rédige…", delib: (n, of) => `Réflexion… essai ${Math.min(n + 1, of)} sur ${of}`},
   thinking: "Réflexion", thoughtFor: t => `Réfléchi pendant ${t}`, tool: "Outil",
   sources: n => `Sources et vérifications (${n})`, verified: "Vérifiées", diagram: "Générer un synoptique", drawing: "Dessin…",
@@ -786,7 +817,9 @@ const T = FR ? {
   how: {cache: "depuis le cache", stale: "cache ancien", none: "rien trouvé", refused: "refusé", error: "injoignable"}, sentNote: "Seul l'identifiant indiqué part sur Internet.",
   calc: {title: "Diagnostic du calcul", kind: "Exercice reconnu", method: "Méthode", checked: "Contrôle", ignored: "Nombres laissés de côté", from: "Origine de chaque affirmation",
          o: {USER_INPUT: "donnée de la question", CALCULATED: "calculé", INFERRED: "déduit", ASSUMPTION: "hypothèse", RETRIEVED_FACT: "documentation", UNKNOWN: "manquant"}},
-  read: {title: "Compréhension de la question", subject: "Sujet principal", second: "Sujets secondaires", aspects: "Aspects", intent: "Intention", detail: "Détail attendu", fixes: "Corrections d'orthographe", subs: "Sous-questions", claims: "Affirmations de l'essai retenu", reasons: "Raisons", ok: "Réponse retenue acceptée par le vérificateur, parce que", no: "Réponse retenue refusée par le vérificateur, parce que", tech: "trace technique du vérificateur, en anglais", times: "Temps par étape", premises: "Prémisses vérifiées", amb: "Sens possibles", none: "aucun", stop: "Arrêt anticipé", verifiedBy: "Vérifiée par (l'accord entre essais n'en fait pas partie)", broken: "Contraintes violées"},
+  proof: {title: "Preuves, phrase par phrase", chip: (n, of) => n ? `${n} phrase${n > 1 ? "s" : ""} prouvée${n > 1 ? "s" : ""} sur ${of}` : "Aucune phrase prouvée", tip: "Voir la source de chaque phrase",
+          s: {proven: "Prouvée", partly: "En partie", none: "Sans preuve", against: "Contredite"}, says: "la source dit", none: "Aucune source consultée ne le dit.", weak: "La source en parle, sans le dire entièrement."},
+  read: {title: "Compréhension de la question", subject: "Sujet principal", second: "Sujets secondaires", aspects: "Aspects", intent: "Intention", detail: "Détail attendu", fixes: "Corrections d'orthographe", subs: "Sous-questions", reasons: "Raisons", ok: "Réponse retenue acceptée par le vérificateur, parce que", no: "Réponse retenue refusée par le vérificateur, parce que", tech: "trace technique du vérificateur, en anglais", times: "Temps par étape", premises: "Prémisses vérifiées", amb: "Sens possibles", none: "aucun", stop: "Arrêt anticipé", verifiedBy: "Vérifiée par (l'accord entre essais n'en fait pas partie)", broken: "Contraintes violées"},
   diag: {insufficient: ["Informations insuffisantes", "none", "help"], running: ["Diagnostic en cours", "info", "activity"], probable: ["Cause probable", "warn", "alert"],
          confirmed: ["Cause très probable", "err", "target"], fix: ["Correction proposée", "info", "wrench"], verifying: ["Vérification en cours", "info", "refresh"], resolved: ["Problème résolu", "ok", "checkCircle"]},
   diagSub: {insufficient: "Vint a besoin de précisions pour avancer.", running: "Des hypothèses restent ouvertes.", probable: "Hypothèse la plus plausible, pas encore prouvée.", confirmed: "Le réglage fautif est démontré par le calcul ; son lien avec le symptôme est déduit.", fix: "Applique la correction puis dis si cela fonctionne.", verifying: "En attente de ton retour après la correction.", resolved: "Confirmé par toi."},
@@ -829,6 +862,7 @@ const T = FR ? {
         lang: ["Langue de l'interface", "La page se recharge pour appliquer la langue."], langAuto: "Automatique", audience: ["Niveau d'explication", "Pour une réponse calculée : Débutant ajoute les termes expliqués en clair, Administrateur des commandes de vérification en lecture seule, Expert la vue binaire d'une adresse IPv4. Les réponses rédigées par le modèle ne changent pas."], aud: {debutant: "Débutant", technicien: "Technicien", administrateur: "Administrateur", expert: "Expert"}, enter: ["Entrée envoie le message", "Sinon, Cmd + Entrée envoie et Entrée va à la ligne."],
         theme: ["Thème", "Le thème système suit le réglage de ton Mac."], dark: "Sombre", light: "Clair", system: "Système",
         size: ["Taille du texte", ""], sm: "Petite", md: "Normale", lg: "Grande", density: ["Densité d'affichage", ""], comfortable: "Confortable", compact: "Compacte",
+        companion: ["Personnage", "Vint, posé sur la barre de saisie : il montre ce que fait le programme et à quel point une réponse est sûre."],
         motion: ["Animations", "« Système » suit l'option « Réduire les animations » de macOS."], full: "Activées", reduce: "Réduites",
         defModel: ["Profil par défaut", "Utilisé pour les nouvelles conversations ; modifiable dans la barre de saisie."], defReason: ["Niveau de réflexion par défaut", ""], defOnline: ["Accès Internet par défaut", "Désactivé par défaut. Spark et Pulse restent toujours hors ligne."], defTime: ["Temps de traitement maximal", ""],
         privLead: "Vint fonctionne sur cette machine. Rien n'est envoyé ailleurs sans ton accord.",
@@ -837,6 +871,12 @@ const T = FR ? {
         clearAsk: "Supprimer toutes les conversations ?", clearSub: n => `${n} conversation${n > 1 ? "s" : ""} seront supprimées de ce navigateur. Exporte-les d'abord si tu veux les garder.`, imported: n => `${n} conversation${n > 1 ? "s" : ""} importée${n > 1 ? "s" : ""}.`, badImport: "Ce fichier n'est pas un export de Vint.",
         aboutRows: ["Version", "Paramètres", "Poids", "Calcul", "Contexte", "Profils"], aboutLead: "Un assistant réseau qui vérifie avant de répondre, et qui dit quand il ne sait pas.", shortcuts: "Raccourcis clavier",
         keys: [["⌘ K", "Rechercher"], ["⇧ ⌘ O", "Nouvelle conversation"], ["⌘ B", "Réduire ou ouvrir le panneau"], ["⌘ ,", "Paramètres"], ["Échap", "Fermer, ou arrêter la génération"]]},
+  vint: {name: "Vint", reading: "Je lis ta question.", calculating: "Je calcule.", searching: "Je cherche dans mes documents.", net: "Je demande aux sources officielles.", waking: "Je réveille le grand modèle.", thinking: "Je réfléchis.", writing: "J'écris.",
+         checking: "Je compare avec mes sources.", scanning: "tcpcat regarde les ports.", remembering: "C'est retenu.", stopped: "D'accord, j'arrête.", error: "Quelque chose a cassé de mon côté.",
+         sure: "Calculé, puis recalculé autrement.", good: "Très probable.", partly: "Probable. Regarde ce que je n'ai pas pu prouver.", barely: "Possible, sans plus : je n'ai pas tout pu vérifier.", unknown: "Je préfère dire que je ne sais pas.", ask: "Il me manque une information.", warn: "Attention, lis le début avant de continuer.",
+         unseen: "Ça, je ne peux pas le voir d'ici.", judged: "Verdict tiré de la fiche du service, pas inventé.", guided: "Lis avant de lancer : je n'ai rien exécuté.", chat: "",
+         tips: ["Mes points pleins disent à quel point je suis sûr. Trois points vides : je ne sais pas.", "Colle un scan, je te dis quoi regarder en premier.", "Je peux me tromper. Regarde mes points avant de me croire."], here: "Rien ne sort de cette machine.",
+         legend: "Ce que disent ses trois points", marks: [["sure", "Confirmé : calculé deux fois"], ["good", "Très probable"], ["partly", "Probable"], ["barely", "Possible"], ["unknown", "Ne sait pas, et le dit"], ["ask", "Il manque une donnée"], ["warn", "Attention"], ["scanning", "Un scan est en cours"]]},
   showLines: n => `Afficher les ${n} lignes`, exportedOn: d => `Exporté de Vint le ${d}`, you: "Toi", saved: "Enregistré", untitled: "Nouvelle conversation",
 } : {
   new: "New chat", search: "Search", analyses: "Analysis history", settings: "Settings",
@@ -865,7 +905,7 @@ const T = FR ? {
   copy: "Copy", copied: "Copied", retry: "Regenerate", exportMd: "Export as Markdown", del: "Delete", rename: "Rename", pin: "Pin", unpin: "Unpin",
   exportConv: "Export", exportJson: "Export as JSON", exportPdf: ["Export as PDF", "through the browser's print window"], delAsk: "Delete this conversation?", delSub: t => `"${t}" will be removed from this browser. This cannot be undone.`,
   cancel: "Cancel", confirm: "Delete", close: "Close", stopped: "Answer stopped.", offline: "The Vint server is not answering.",
-  engine: "Deterministic engine", neural: "Neural model", both: "Engine + model", noModel: "Without the model", sourcedOnly: "Quoted from sources",
+  engine: "Deterministic engine", neural: "Neural model", both: "Engine + model", noModel: "Without the model", rules: "Rules and cards, no model", sourcedOnly: "Quoted from sources",
   local: "Local", remote: "Remote server", details: "Details",
   d: {model: "Model", level: "Reasoning level", time: "Response time", engine: "Deterministic engine", neural: "Neural model", net: "Internet search", where: "Processing", status: "Status", cert: "Certainty",
       yes: "yes", no: "no", notUsed: "not used", readN: n => `message read (${n} pass${n > 1 ? "es" : ""})`, used: (n, k) => `used: ${n} tr${n > 1 ? "ies" : "y"}${k ? `, try ${k} kept` : ""}`, interp: (k, of) => `interpretation: ${k} of ${of} explanation${of > 1 ? "s" : ""} kept`,
@@ -875,7 +915,7 @@ const T = FR ? {
       params: "Parameters", quant: "Quantization", tools: "Tools used", toolsNone: "none", toolKept: "", toolOther: "another try", gen: "Generation time", speed: "Speed", mem: "Memory", checks: "Checks",
       tokens: (n, k) => `${num(n)} tokens${k ? `, ${num(k)} of them reasoning` : ""}`, tps: x => `${x} tokens a second`, peak: x => `${x} at most`, notMeasured: "not measured", noQuant: "none",
       counts: (v, s, h) => `${v} verified, ${s} unconfirmed, ${h} contradicted`, unavailable: "model not available", license: "License", skipped: n => `${n} tr(ies) skipped for time`},
-  st: {verified: "claims backed by sources", ok: "not verified", unconfirmed: "partly unconfirmed", unsure: "tries disagree", cannot_confirm: "abstained", no_answer: "no answer", sourced: "quoted from sources", clarify: "needs clarifying", calculated: "computed and checked", computed: "computed, no second calculation", abstained: "operation not available"},
+  st: {verified: "claims backed by sources", ok: "not verified", unconfirmed: "partly unconfirmed", unsure: "tries disagree", cannot_confirm: "abstained", no_answer: "no answer", sourced: "quoted from sources", clarify: "needs clarifying", calculated: "computed and checked", computed: "computed, no second calculation", abstained: "operation not available", judged: "verdict from the service's card", guided: "commands to read and run yourself", unseen: "not visible from here: how to see it", chat: "conversation"},
   live: {wait: "Reading the question…", net: "Searching the Internet…", tryN: (n, of) => `Try ${Math.min(n + 1, of)} of ${of}`, kept: "answer kept", differs: "says something else", think: "thinking…", text: "writing…", delib: (n, of) => `Thinking… try ${Math.min(n + 1, of)} of ${of}`},
   thinking: "Thought process", thoughtFor: t => `Thought for ${t}`, tool: "Tool",
   sources: n => `Sources and checks (${n})`, verified: "Verified", diagram: "Generate a diagram", drawing: "Drawing…",
@@ -883,7 +923,9 @@ const T = FR ? {
   how: {cache: "from the cache", stale: "old cache", none: "nothing found", refused: "refused", error: "unreachable"}, sentNote: "Only the identifier shown goes out.",
   calc: {title: "Calculation diagnostic", kind: "Exercise read", method: "Method", checked: "Check", ignored: "Numbers left aside", from: "Where each statement comes from",
          o: {USER_INPUT: "given in the question", CALCULATED: "computed", INFERRED: "deduced", ASSUMPTION: "assumption", RETRIEVED_FACT: "documentation", UNKNOWN: "missing"}},
-  read: {title: "How the question was read", subject: "Main subject", second: "Secondary subjects", aspects: "Aspects", intent: "Intent", detail: "Detail expected", fixes: "Spelling fixes", subs: "Sub-questions", claims: "Claims of the kept try", reasons: "Reasons", ok: "Kept answer accepted by the checker, because", no: "Kept answer refused by the checker, because", tech: "the checker's technical trace", times: "Time per step", premises: "Premises checked", amb: "Possible meanings", none: "none", stop: "Early stop", verifiedBy: "Verified by (agreement between tries is not part of it)", broken: "Constraints broken"},
+  proof: {title: "Proof, sentence by sentence", chip: (n, of) => n ? `${n} of ${of} sentence${of > 1 ? "s" : ""} proven` : "No sentence proven", tip: "See the source of each sentence",
+          s: {proven: "Proven", partly: "Partly", none: "No proof", against: "Contradicted"}, says: "the source says", none: "None of the sources read says it.", weak: "The source deals with it, without saying all of it."},
+  read: {title: "How the question was read", subject: "Main subject", second: "Secondary subjects", aspects: "Aspects", intent: "Intent", detail: "Detail expected", fixes: "Spelling fixes", subs: "Sub-questions", reasons: "Reasons", ok: "Kept answer accepted by the checker, because", no: "Kept answer refused by the checker, because", tech: "the checker's technical trace", times: "Time per step", premises: "Premises checked", amb: "Possible meanings", none: "none", stop: "Early stop", verifiedBy: "Verified by (agreement between tries is not part of it)", broken: "Constraints broken"},
   diag: {insufficient: ["Not enough information", "none", "help"], running: ["Diagnosis in progress", "info", "activity"], probable: ["Probable cause", "warn", "alert"],
          confirmed: ["Very likely cause", "err", "target"], fix: ["Fix proposed", "info", "wrench"], verifying: ["Checking the fix", "info", "refresh"], resolved: ["Problem solved", "ok", "checkCircle"]},
   diagSub: {insufficient: "Vint needs more details to go on.", running: "Some hypotheses are still open.", probable: "The likeliest hypothesis, not proven yet.", confirmed: "The wrong setting is shown by calculation; its link to the symptom is inferred.", fix: "Apply the fix, then say whether it works.", verifying: "Waiting for your answer after the fix.", resolved: "Confirmed by you."},
@@ -926,6 +968,7 @@ const T = FR ? {
         lang: ["Interface language", "The page reloads to apply it."], langAuto: "Automatic", audience: ["Level of explanation", "For a computed answer: Beginner adds the terms in plain words, Administrator read-only commands to check it, Expert the binary view of an IPv4 address. Answers written by the model do not change."], aud: {debutant: "Beginner", technicien: "Technician", administrateur: "Administrator", expert: "Expert"}, enter: ["Enter sends the message", "Otherwise Cmd + Enter sends and Enter adds a line."],
         theme: ["Theme", "System follows your Mac's setting."], dark: "Dark", light: "Light", system: "System",
         size: ["Text size", ""], sm: "Small", md: "Normal", lg: "Large", density: ["Density", ""], comfortable: "Comfortable", compact: "Compact",
+        companion: ["Character", "Vint, sitting on the input: it shows what the program is doing and how sure an answer is."],
         motion: ["Animations", "System follows macOS \"Reduce motion\"."], full: "On", reduce: "Reduced",
         defModel: ["Default profile", "Used for new conversations; can be changed in the input bar."], defReason: ["Default reasoning level", ""], defOnline: ["Internet access by default", "Off by default. Spark and Pulse always stay offline."], defTime: ["Longest processing time", ""],
         privLead: "Vint runs on this machine. Nothing is sent elsewhere without your consent.",
@@ -934,6 +977,12 @@ const T = FR ? {
         clearAsk: "Delete all conversations?", clearSub: n => `${n} conversation${n > 1 ? "s" : ""} will be removed from this browser. Export them first to keep them.`, imported: n => `${n} conversation${n > 1 ? "s" : ""} imported.`, badImport: "This file is not a Vint export.",
         aboutRows: ["Version", "Parameters", "Weights", "Compute", "Context", "Profiles"], aboutLead: "A network assistant that checks before it answers, and says when it does not know.", shortcuts: "Keyboard shortcuts",
         keys: [["⌘ K", "Search"], ["⇧ ⌘ O", "New chat"], ["⌘ B", "Collapse or open the sidebar"], ["⌘ ,", "Settings"], ["Esc", "Close, or stop generating"]]},
+  vint: {name: "Vint", reading: "Reading your question.", calculating: "Working it out.", searching: "Looking through my documents.", net: "Asking the official sources.", waking: "Waking the bigger model.", thinking: "Thinking.", writing: "Writing.",
+         checking: "Comparing with my sources.", scanning: "tcpcat is looking at the ports.", remembering: "Noted.", stopped: "All right, stopping.", error: "Something broke on my side.",
+         sure: "Computed, then computed again another way.", good: "Very likely.", partly: "Likely. See what I could not prove.", barely: "Possible, no more: I could not check it all.", unknown: "I would rather say I do not know.", ask: "I am missing something.", warn: "Careful: read the start before going on.",
+         unseen: "That, I cannot see from here.", judged: "A verdict from the service's card, not made up.", guided: "Read before you run it: I ran nothing.", chat: "",
+         tips: ["My full dots say how sure I am. Three empty dots: I do not know.", "Paste a scan and I will tell you what to look at first.", "I can be wrong. Look at my dots before you trust me."], here: "Nothing leaves this machine.",
+         legend: "What its three dots say", marks: [["sure", "Confirmed: computed twice"], ["good", "Very likely"], ["partly", "Likely"], ["barely", "Possible"], ["unknown", "Does not know, and says so"], ["ask", "Something is missing"], ["warn", "Careful"], ["scanning", "A scan is running"]]},
   showLines: n => `Show all ${n} lines`, exportedOn: d => `Exported from Vint on ${d}`, you: "You", saved: "Saved", untitled: "New chat",
 };
 document.documentElement.lang = FR ? "fr" : "en";
@@ -1251,6 +1300,8 @@ const TOPICS = [
 function stripData(text) {  // the user's words, without pasted scan lines or configurations
   return String(text || "").split("\n").filter(l => !SCAN_HINT.test(l) && !/^\s*(?:\d{1,5}\/|PORT\b|Starting Nmap|Nmap done|Not shown|Host is up|MAC Address|Service detection|[<{\[|])/i.test(l)).join(" ").replace(/\s+/g, " ").trim();
 }
+// "how does DHCP work?" is no diagnosis: a general question is its own title
+const GENERAL = /^(?:(?:bonjour|salut|hello|hi|hey)[\s,!.]+)?(?:c'est quoi|qu'est[- ]ce qu|a quoi (?:sert|ca sert)|(?:peux[- ]tu |tu peux )?m?'?expli(?:que|quer)|comment (?:fonctionne|marche)|pourquoi|quelles? (?:est la |sont les )?differences?|what(?:'s| is| are| does)|how do(?:es)? .{2,40} work|why|explain|(?:can|could) you explain)\b/;
 function autoTitle(words, scan) {
   const input = fold(words);
   if (scan) {
@@ -1258,7 +1309,7 @@ function autoTitle(words, scan) {
     if (/\bcompar|\bdiff|\bavant\b|\bbefore\b/.test(input)) return FR ? "Comparaison de scans" : "Scan comparison";
     return (FR ? "Analyse des ports" : "Port analysis") + p;
   }
-  for (const [re, make] of TOPICS) {
+  for (const [re, make] of GENERAL.test(input) ? [] : TOPICS) {
     const m = input.match(re) || (re.flags.includes("i") ? String(words).match(re) : null);
     if (m) { const t = make(Object.assign(m, {input}), input); if (t) return t; }
   }
@@ -1551,7 +1602,8 @@ function sourceOf(f) {
   if (!f || !f.status) return null;
   const model = (f.tries || 0) > 0 || !!(f.engine && f.engine.read);
   if ((f.status === "calculated" || f.status === "abstained")) return model ? "both" : "engine";
-  if (f.status === "sourced" && !model) return "sourced";
+  if (f.status === "sourced") return "sourced";  // what is shown is quoted, whatever was tried before
+  if (["judged", "guided", "unseen"].includes(f.status) && !model) return "rules";
   return model ? "model" : "none";
 }
 function netOf(f) {
@@ -1566,11 +1618,12 @@ function metaHTML(m) {
   if (!f || !f.status) return "";
   const s = sourceOf(f), n = netOf(f);
   const lv = (T.lv[f.level] || [f.level])[0];
-  const src = {engine: ["sigma", T.engine, "src-engine"], both: ["sigma", T.both, "src-both"], model: ["cpu", T.neural, "src-model"], sourced: ["file", T.sourcedOnly, "src-engine"], none: ["sigma", T.noModel, "src-engine"]}[s];
-  const time = (f.status === "calculated" || f.status === "abstained") ? msText(f.ms) : secs((f.seconds || 0) * 1000);
+  const src = {engine: ["sigma", T.engine, "src-engine"], both: ["sigma", T.both, "src-both"], model: ["cpu", T.neural, "src-model"], sourced: ["file", T.sourcedOnly, "src-engine"], rules: ["file", T.rules, "src-engine"], none: ["sigma", T.noModel, "src-engine"]}[s];
+  const time = ["calculated", "abstained", "judged", "guided", "unseen"].includes(f.status) ? msText(f.ms) : secs((f.seconds || 0) * 1000);
   const where = isLocalHost ? T.local : T.remote;
   return `<div class="meta"><span>${esc((f.title || "").replace(/^Vint /, ""))}${lv ? ` · ${esc(lv)}` : ""}</span><span class="${src[2]}">${ic(src[0])}${esc(src[1])}</span>`
     + (f.certainty ? `<span class="cert-${esc(f.certainty.level)}" title="${esc(f.certainty.why)}">${ic({confirmed: "checkCircle", very_likely: "target", likely: "target", possible: "help", insufficient: "help", ruled_out: "xCircle"}[f.certainty.level] || "info")}${esc(f.certainty.label)}</span>` : "")
+    + (claimsOf(f).length ? `<button type="button" class="proved" data-details aria-expanded="false" title="${esc(T.proof.tip)}">${ic("file")}${esc(T.proof.chip(claimsOf(f).filter(c => c.proven).length, claimsOf(f).length))}</button>` : "")
     + (m.memoryUsed ? `<span title="${esc(MEM.usedTip)}">${ic("database")}${esc(MEM.used(m.memoryUsed))}</span>` : "")
     + `<span>${ic("timer")}${esc(time)}</span>${n.used ? `<span class="net">${ic("globe")}${esc(T.d.netN(n.official, n.web))}</span>` : ""}<span>${ic(isLocalHost ? "monitor" : "server")}${esc(where)}</span></div>`;
 }
@@ -1602,6 +1655,16 @@ function neuralRows(f) {
     [d.checks, esc(d.counts(list(v.verified), list(v.unconfirmed), list(v.contradictions)))]);
   return rows;
 }
+// each sentence of the answer kept, with the sentence of a source that says it (vint/claims.py)
+const claimsOf = f => { const g = f && f.diagnostic, k = g && (g.tries || [])[g.kept - 1]; return ["verified", "ok", "unconfirmed", "unsure"].includes(f && f.status) ? ((k && k.check) || {}).claims || [] : []; };
+const claimKind = c => c.state === "contradicted" ? "against" : c.proven ? "proven" : c.state === "unconfirmed" || !c.proof ? "none" : "partly";
+function proofHTML(f) {
+  const P = T.proof, cs = claimsOf(f);
+  if (!cs.length) return "";
+  return `<div class="panel-sec"><h4>${esc(P.title)}</h4><ul class="proofs">${cs.map(c => { const k = claimKind(c);
+    return `<li class="p-${k}">${ic({proven: "checkCircle", partly: "help", none: "help", against: "xCircle"}[k])}<div><span class="said">${esc(c.text)}</span> <b>${esc(P.s[k])}</b>`
+      + (k === "none" ? `<p>${esc(P.none)}</p>` : `${k === "partly" ? `<p>${esc(P.weak)}</p>` : ""}${c.proof ? `<blockquote>${esc(c.proof)}</blockquote>` : ""}${c.source ? `<cite>${esc(c.source)}</cite>` : ""}`) + `</div></li>`; }).join("")}</ul></div>`;
+}
 function detailsHTML(m) {
   const f = m.fam, d = T.d;
   if (!f || !f.status) return "";
@@ -1612,13 +1675,14 @@ function detailsHTML(m) {
     [d.level, esc(lv)],
     [d.status, esc(f.status === "calculated" && f.certainty && f.certainty.level !== "confirmed" ? T.st.computed : T.st[f.status] || f.status)],
     [d.cert, f.certainty ? `<b>${esc(f.certainty.label)}</b> <span class="muted">— ${esc(f.certainty.why)}</span>` : "—"],
-    [d.time, esc((f.status === "calculated" || f.status === "abstained") ? msText(f.ms) : secs((f.seconds || 0) * 1000))],
+    [d.time, esc(["calculated", "abstained", "judged", "guided", "unseen"].includes(f.status) ? msText(f.ms) : secs((f.seconds || 0) * 1000))],
     [d.engine, (f.status === "calculated" || f.status === "abstained") ? d.yes : d.no],
     ...(neuralRows(f).length ? neuralRows(f) : [[d.neural, (f.tries || 0) > 0 ? esc(d.used(f.tries, f.kept)) + (f.interpreted && f.interpreted[1] ? ` · ${esc(d.interp(f.interpreted[0], f.interpreted[1]))}` : "") : d.notUsed]]),
     [d.net, n.used ? esc(d.netN(n.official, n.web)) : d.net0],
     [d.where, esc(isLocalHost ? d.here(backend) : d.there(location.host, backend)) + (f.quiet ? ` · ${esc(d.quiet)}` : "")],
   ];
   let html = `<div class="panel-sec"><dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl></div>`;
+  html = proofHTML(f) + html;
   const runs = runsHTML(f, false);
   const list = (h, xs) => xs && xs.length ? `<div class="panel-sec"><h4>${esc(h)}</h4><ul class="list">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
   if (runs) html += `<div class="panel-sec"><h4>${esc(d.runs)}</h4><ul class="steps">${runs}</ul>${f.skipped ? `<p class="note">${esc(d.skipped(f.skipped))}</p>` : ""}</div>`;
@@ -1666,7 +1730,6 @@ function readHTML(d) {
   const li = xs => xs.length ? `<ul class="list">${xs.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="muted">${R.none}</p>`;
   const subs = (ev.by_sub || []).map(s => `${esc(s.sub)} — ${(s.docs || []).slice(0, 2).map(x => `${esc(x.label)} <span class="muted">(${x.score})</span>`).join(" ; ") || `<span class="muted">${R.none}</span>`}`);
   const kept = (d.tries || [])[d.kept - 1] || {};
-  const claims = ((kept.check || {}).claims || []).map(c => `<b>${esc(c.state)}</b> ${esc(c.text)}${c.source ? ` <span class="muted">← ${esc(c.source)}</span>` : ""}`);
   const tr = (kept.check || {}).trace, reasons = ((tr && tr.because) || (kept.check || {}).reasons || []).map(esc);
   const why = tr ? `${tr.accepted ? R.ok : R.no} <span class="muted">(${esc(R.tech)})</span>` : R.reasons;
   const times = Object.entries(d.timings || {}).map(([k, v]) => `${esc(k)} : ${v} s`);
@@ -1674,7 +1737,7 @@ function readHTML(d) {
   const meanings = ((d.ambiguity || {}).meanings || []).map(m => `${esc(m.expansion)} <span class="muted">(${m.docs})</span>`);
   return `<div class="panel-sec"><h4>${esc(R.title)}</h4><dl class="kv"><dt>${R.subject}</dt><dd>${esc(u.main || R.none)}</dd><dt>${R.second}</dt><dd>${esc((u.secondary || []).join(", ") || R.none)}</dd><dt>${R.aspects}</dt><dd>${esc((u.aspects || []).join(", ") || R.none)}</dd><dt>${R.intent}</dt><dd>${esc(u.intent)}</dd><dt>${R.detail}</dt><dd>${esc(u.detail)}</dd>${(u.fixes || []).length ? `<dt>${R.fixes}</dt><dd>${esc(u.fixes.map(x => x.join(" → ")).join(", "))}</dd>` : ""}${d.early_stop ? `<dt>${R.stop}</dt><dd>${esc(d.early_stop)}</dd>` : ""}${(d.verified_by || []).length ? `<dt>${R.verifiedBy}</dt><dd>${esc(d.verified_by.join(" ; "))}</dd>` : ""}${(d.constraints || []).length ? `<dt>${R.broken}</dt><dd>${esc(d.constraints.join(" ; "))}</dd>` : ""}</dl>`
     + `<h4 style="margin-top:12px">${R.subs}</h4>${li(subs)}${premises.length ? `<h4 style="margin-top:12px">${R.premises}</h4>${li(premises)}` : ""}${meanings.length ? `<h4 style="margin-top:12px">${R.amb}</h4>${li(meanings)}` : ""}`
-    + `<h4 style="margin-top:12px">${R.claims}</h4>${li(claims)}<h4 style="margin-top:12px">${why}</h4>${li(reasons)}<h4 style="margin-top:12px">${R.times}</h4>${li(times)}</div>`;
+    + `<h4 style="margin-top:12px">${why}</h4>${li(reasons)}<h4 style="margin-top:12px">${R.times}</h4>${li(times)}</div>`;
 }
 function sourcesHTML(f) {
   if (!f || !f.status) return "";
@@ -1725,10 +1788,20 @@ function liveHTML(m) {
   return `<div class="live"><span class="eyes"><i></i><i></i><i></i></span><span class="lbl">${esc(label)}</span><span class="muted">${secs(Date.now() - f.t0)}</span></div>`
     + (runs || steps ? `<div class="live-steps"><ul class="steps">${steps}${runs}</ul></div>` : "");
 }
+// the face beside an answer: how sure it is (vint/certainty.py), never how it reads
+function poseOf(m) {
+  const f = m.fam;
+  if (m.error) return "error";
+  if (!f || !f.status) return "idle";
+  return VintCharacter.ofAnswer(f.status, f.certainty && f.certainty.level, f.careful);
+}
+function face(m, live) {
+  return VintCharacter.svg({state: live ? "thinking" : poseOf(m), full: false, still: true, title: !live && m.fam && m.fam.certainty ? m.fam.certainty.label : ""});
+}
 function assistantHTML(m, live, idx) {
   const segs = m.segs || [];
   const f = m.fam;
-  let head = `<div class="a-head"><span class="who">${MARK()}Vint</span>${live ? "" : metaHTML(m)}${!live && f && f.status ? `<button type="button" class="a-toggle" data-details aria-expanded="false"><span class="lbl">${esc(T.details)}</span>${ic("chev")}</button>` : ""}</div>`;
+  let head = `<div class="a-head"><span class="who">${face(m, live)}Vint</span>${live ? "" : metaHTML(m)}${!live && f && f.status ? `<button type="button" class="a-toggle" data-details aria-expanded="false"><span class="lbl">${esc(T.details)}</span>${ic("chev")}</button>` : ""}</div>`;
   if (!live && f && f.status) head += `<div class="panel" data-panel hidden>${detailsHTML(m)}</div>`;
   let html = head;
   if (live) html += liveHTML(m);
@@ -1823,7 +1896,7 @@ $("toBottom").onclick = () => { stick = true; scroller.scrollTo({top: scroller.s
 $("thread").addEventListener("click", async e => {
   const t = e.target;
   const det = t.closest("[data-details]");
-  if (det) { const p = det.closest(".msg").querySelector("[data-panel]"); const open = p.hidden; p.hidden = !open; det.setAttribute("aria-expanded", String(open)); return; }
+  if (det) { const p = det.closest(".msg").querySelector("[data-panel]"); const open = p.hidden; p.hidden = !open; det.closest(".msg").querySelectorAll("[data-details]").forEach(x => x.setAttribute("aria-expanded", String(open))); return; }
   const sortB = t.closest("[data-sort]");
   if (sortB) return sortTable(sortB.closest("th"));
   if (t.closest("[data-copy-table]")) { await copyText(tableCSV(t.closest(".table-wrap").querySelector("table"))); return toast(T.copied); }
@@ -2237,7 +2310,7 @@ $("detect").addEventListener("click", e => {
   const text = input.value; input.value = ""; grow(); $("detect").hidden = true;
   addText(FR ? "Scan collé" : "Pasted scan", text);
 });
-input.addEventListener("input", () => { grow(); detect(); });
+input.addEventListener("input", () => { grow(); detect(); vint.typing(); });
 input.addEventListener("keydown", e => {
   if (e.key !== "Enter" || e.isComposing) return;
   const enterSends = prefs.enter !== false;
@@ -2280,6 +2353,67 @@ function submit() {
   ask(text, c);
 }
 
+// ================================================================== Vint, the character: driven by the program's events only
+const vint = (() => {
+  const host = $("vint"), says = $("says"), c = VintCharacter.companion(host, {title: T.vint.name}), W = T.vint;
+  let hush = 0, rest = 0, nap = 0, tip = 0;
+  const calm = () => document.documentElement.dataset.motion === "reduce";
+  const say = (words, ms = 0) => {
+    clearTimeout(hush);
+    if (words) says.textContent = words;
+    says.classList.toggle("on", !!words);
+    if (words && ms) hush = setTimeout(() => says.classList.remove("on"), ms);
+  };
+  const settle = ms => { clearTimeout(rest); rest = setTimeout(() => { if (!busy) { c.set("idle"); } }, ms); };
+  const awake = () => {  // nobody writes, nothing runs: after three minutes it sleeps
+    clearTimeout(nap);
+    if (c.state === "asleep") c.set("idle");
+    nap = setTimeout(() => { if (!busy) { c.set("asleep"); say(""); } }, 180000);
+  };
+  const work = (pose, words) => { clearTimeout(rest); if (c.state !== pose) c.set(pose); if (words && says.textContent !== words || !says.classList.contains("on")) say(words); };
+  host.setAttribute("aria-label", W.name);
+  host.onclick = () => {
+    awake();
+    if (busy) return;
+    c.set("happy"); settle(1600);
+    const tips = [...W.tips, ...(isLocalHost && !online ? [W.here] : [])];
+    say(tips[tip++ % tips.length], 6000);
+  };
+  let frame = 0;
+  addEventListener("pointermove", e => {
+    if (frame || calm() || busy || c.state !== "idle") return;
+    frame = requestAnimationFrame(() => { frame = 0; c.look(e.clientX, e.clientY); });
+  }, {passive: true});
+  ["pointerdown", "keydown"].forEach(k => addEventListener(k, awake, {passive: true}));
+  awake();
+  return {
+    show() { $("seat").hidden = prefs.companion === false; },
+    typing() { if (busy) return; c.rest(); say(""); c.set(input.value ? "listening" : "idle"); settle(2600); },
+    asked() { c.rest(); work("reading", W.reading); },
+    follow(ev) {
+      if (ev.t === "state") work(ev.kind, W[ev.kind]);
+      else if (ev.t === "lookup" && ev.state === "start") work("searching", W.net);
+      else if (ev.t === "try_start") work("thinking", W.thinking);
+      else if (ev.t === "phase" || ev.t === "delta") {
+        if (ev.kind === "think") work("thinking", W.thinking);
+        else if (ev.kind === "text") work("writing", W.writing);
+        else if (ev.kind === "call") /^(?:subnet|hosts|split|mss)\b/.test(ev.call || "") ? work("calculating", W.calculating) : work("searching", W.searching);
+      }
+    },
+    answered(m) {
+      awake();
+      const f = m.fam;
+      if (m.stopped) { c.set("idle"); return say(W.stopped, 3000); }
+      if (m.error) { c.set("error"); return say(W.error, 8000); }
+      if (!f && m.segs.length && !m.delib) { c.set("remembering"); settle(2600); return say(W.remembering, 2600); }
+      const pose = poseOf(m);
+      c.set(pose); settle(12000);
+      say(pose === "warn" || pose === "ask" ? W[pose] : f && f.status in W ? W[f.status] : W[pose] || "", 7000);
+    },
+  };
+})();
+vint.show();
+
 // ================================================================== talking to the model (same protocol as before)
 async function ask(question, c) {
   const fam = model !== "classic";
@@ -2290,6 +2424,7 @@ async function ask(question, c) {
   c.updated = Date.now();
   const ctl = new AbortController();
   busy = {conv: c.id, ctl};
+  vint.asked();
   setSend(); renderList(); if (current === c.id) renderThread();
   let cur = null;
   try {
@@ -2311,6 +2446,7 @@ async function ask(question, c) {
         const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
+        vint.follow(ev);
         if (ev.t === "delta") {
           if (!cur || !(ev.kind in cur)) { cur = {[ev.kind]: ""}; m.segs.push(cur); }
           cur[ev.kind] += ev.text;
@@ -2360,6 +2496,7 @@ async function ask(question, c) {
   }
   if (m.fam && !m.fam.status) m.fam = null;  // stopped or failed before the end
   busy = null;
+  vint.answered(m);
   c.updated = Date.now();
   refineTitle(c);
   save(); setSend();
@@ -2618,6 +2755,7 @@ function openSettings(tab = "general") {
       + field(S.theme, seg("theme", [["dark", S.dark], ["light", S.light], ["auto", S.system]], localStorage.getItem("vint.theme") || "dark"))
       + field(S.size, seg("size", [["sm", S.sm], ["md", S.md], ["lg", S.lg]], prefs.size || "md"))
       + field(S.density, seg("density", [["comfortable", S.comfortable], ["compact", S.compact]], prefs.density || "comfortable"))
+      + field(S.companion, `<button type="button" class="switch" role="switch" data-set="companion" aria-checked="${prefs.companion !== false}" aria-label="${esc(S.companion[0])}"></button>`)
       + field(S.motion, seg("motion", [["full", S.full], ["reduce", S.reduce], ["", S.system]], prefs.motion || ""));
     if (t === "models") {
       const ps = profiles();
@@ -2639,8 +2777,9 @@ function openSettings(tab = "general") {
       + field(S.clearAll, `<button type="button" class="btn danger" data-do="clear"${convs.length ? "" : " disabled"}>${ic("trash")}<span>${esc(T.del)}</span></button>`);
     if (t === "about") {
       const i = info || {};
-      return `<div class="about-logo">${MARK()}<div><b>Vint</b><span>${esc(S.aboutLead)}</span></div></div>`
+      return `<div class="about-logo">${VintCharacter.svg({state: "good", title: "Vint"})}<div><b>Vint</b><span>${esc(S.aboutLead)}</span></div></div>`
         + `<dl class="kv" style="margin:12px 0 20px">${[[S.aboutRows[0], i.version], [S.aboutRows[1], i.params], [S.aboutRows[2], i.weights], [S.aboutRows[3], (i.backend || "").toUpperCase() + (i.quiet ? ` · ${T.d.quiet}` : "")], [S.aboutRows[4], i.context ? `${num(i.context)} tokens` : ""], [S.aboutRows[5], profiles().map(p => p.title.replace(/^Vint /, "")).join(", ")]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || "—")}</dd>`).join("")}</dl>`
+        + `<h3 style="font-size:var(--fs-md)">${esc(T.vint.legend)}</h3><ul class="legend">${T.vint.marks.map(([k, v]) => `<li>${VintCharacter.svg({state: k, full: false, still: true})}<span>${esc(v)}</span></li>`).join("")}</ul>`
         + `<h3 style="font-size:var(--fs-md)">${esc(S.shortcuts)}</h3><dl class="kv">${S.keys.map(([k, v]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
     }
     return "";
@@ -2664,6 +2803,7 @@ function openSettings(tab = "general") {
     if (k === "size") { setPref("size", v); d.dataset.size = v; }
     if (k === "density") { setPref("density", v); d.dataset.density = v; }
     if (k === "motion") { setPref("motion", v); applyMotion(); }
+    if (k === "companion") { setPref("companion", v); vint.show(); }
     if (k === "audience") setPref("audience", v);
     if (k === "model") { model = v; localStorage.setItem("vint.model", v); renderComposerBar(); }
     if (k === "reasoning") { reasoning = v; localStorage.setItem("vint.reasoning", v); renderComposerBar(); }

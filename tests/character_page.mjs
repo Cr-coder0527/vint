@@ -1,0 +1,70 @@
+// Vint's character in a real browser: node tests/character_page.mjs <address of tests/page_server.py>
+// Its poses follow the answers, a setting hides it, reduced motion stops it, and it covers no text on a phone. The
+// proof panel shows each sentence with the sentence of its source. One line per check, exits with 1 on a failure.
+import {open, sleep} from "../training/browser.mjs";
+
+const p = await open(process.argv[2], {width: 1280, height: 900});
+let bad = 0;
+const check = (name, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + JSON.stringify(more)}`); if (!ok) bad++; };
+await p.until(() => document.getElementById("modelInfo").textContent.length > 3);
+const ask = async q => {
+  const n = await p.run(() => document.querySelectorAll(".msg.assistant").length);
+  await p.run(q => { input.value = q; submit(); }, q);
+  await p.until(n => !busy && document.querySelectorAll(".msg.assistant").length > n, 20000, n);
+  await sleep(300);
+};
+const now = () => p.run(() => ({pose: document.querySelector("#vint svg").dataset.v, says: document.getElementById("says").textContent, spoken: document.getElementById("says").classList.contains("on"),
+  face: (document.querySelector(".msg.assistant:last-child .a-head svg") || {dataset: {}}).dataset.v}));
+
+let s = await now();
+check("at home it sits on the input and waits", s.pose === "idle" && !s.spoken && await p.run(() => !!document.querySelector("#homeSlot #vint")), s);
+await ask("combien d'hôtes dans un /26 ?");
+s = await now();
+check("computed twice: sure, beside the answer too", s.pose === "sure" && s.face === "sure" && /recalculé/.test(s.says), s);
+await ask("je veux tout bloquer sauf https avec ufw, donne les commandes");
+s = await now();
+check("commands that could cut the user off: careful", s.pose === "warn" && s.face === "warn", s);
+await ask("Combien de personnes sont connectées à mon serveur en ce moment ?");
+s = await now();
+check("what it cannot see: empty dots", s.pose === "unknown" && s.face === "unknown", s);
+check("the earlier answers keep their own face", await p.run(() => [...document.querySelectorAll(".msg.assistant .a-head .who svg")].map(x => x.dataset.v).join()) === "sure,warn,unknown");
+
+// ------------------------------------------------------------------ the proof of each sentence
+await p.run(() => {
+  const c = conv(), claims = [
+    {text: "TCP remet les octets dans l'ordre.", state: "confirmed", proven: true, near: .9, source: "RFC 9293", proof: "TCP delivers the bytes <img src=x onerror=boom=1> in order."},
+    {text: "UDP en garantit la remise.", state: "contradicted", proven: false, near: .4, source: "RFC 768", proof: "Delivery is not guaranteed."},
+    {text: "Il est plus rapide.", state: "unconfirmed", proven: false, near: 0, source: null, proof: ""}];
+  c.messages.push({role: "user", text: "tcp ou udp ?"}, {role: "assistant", segs: [{text: "TCP remet les octets dans l'ordre."}],
+    fam: {status: "ok", title: "Vint Nova", level: "medium", tries: 1, kept: 1, seconds: 1, certainty: {level: "possible", label: "Possible", why: "w"}, diagnostic: {kept: 1, tries: [{n: 1, check: {claims, counts: {}}}]}}});
+  renderThread();
+});
+let g = await p.run(() => { const m = document.querySelector(".msg.assistant:last-child"); m.querySelector(".proved").click();
+  return {chip: m.querySelector(".proved").textContent.trim(), open: !m.querySelector("[data-panel]").hidden, aria: [...m.querySelectorAll("[data-details]")].map(x => x.getAttribute("aria-expanded")),
+          rows: [...m.querySelectorAll(".proofs li")].map(x => [x.className, x.innerText.replace(/\s+/g, " ").trim()]), img: !!m.querySelector(".proofs img"), boom: typeof boom !== "undefined"}; });
+check("how many sentences are proven is said beside the answer", g.chip === "1 phrase prouvée sur 3" && g.open && g.aria.join() === "true,true", g);
+check("each sentence with what its source says", g.rows.length === 3 && g.rows[0][0] === "p-proven" && /Prouvée TCP delivers/.test(g.rows[0][1]) && /RFC 9293$/.test(g.rows[0][1])
+  && g.rows[1][0] === "p-against" && /Contredite/.test(g.rows[1][1]) && g.rows[2][0] === "p-none" && /Aucune source/.test(g.rows[2][1]), g.rows);
+check("a source's text is shown, never run", !g.img && !g.boom, g);
+
+// ------------------------------------------------------------------ titles, setting, motion, phone
+const titles = await p.run(() => ["Comment fonctionne le DHCP ?", "mon dhcp ne donne plus d'adresse", "c'est quoi un vlan ?"].map(q => autoTitle(q, null)));
+check("a general question is its own title, a fault keeps its topic", titles[0] === "Comment fonctionne le DHCP" && titles[1] === "Diagnostic DHCP" && titles[2] === "C'est quoi un vlan", titles);
+const moving = () => p.run(() => { document.querySelector("#vint svg").dataset.v = "thinking"; return [...document.querySelectorAll("#vint svg, #vint svg *")].filter(x => getComputedStyle(x).animationName !== "none").length; });
+check("it moves while it thinks", await moving() > 0);
+await p.run(() => { document.documentElement.dataset.motion = "reduce"; });
+check("reduced motion: nothing moves", await moving() === 0);
+await p.run(() => { setPref("companion", false); vint.show(); });
+check("the setting hides it", await p.run(() => document.getElementById("vint").getBoundingClientRect().width === 0));
+await p.run(() => { setPref("companion", true); vint.show(); });
+await p.send("Emulation.setDeviceMetricsOverride", {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
+await p.run(() => { $("newBtn") ? $("newBtn").click() : show("home"); }); await sleep(400);
+await p.run(() => document.getElementById("vint").click()); await sleep(500);
+const box = await p.run(() => { const r = x => { const b = x.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }; const says = $("says");
+  return {home: !!document.querySelector("#homeSlot #vint"), says: r(says), cat: r($("vint")), above: [...document.querySelectorAll("#homeSlot, #home h1, #home p, h1, h2")].filter(x => x.offsetParent && !x.contains(says)).map(r), wide: document.documentElement.scrollWidth}; });
+const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+check("on a phone its words cover neither the title nor the cat", box.home && box.says[2] - box.says[0] > 60 && box.says[2] <= 390 && box.wide <= 390 && !box.above.some(x => hit(x, box.says)) && !hit(box.cat, box.says), box);
+check("no error in the page", p.errors.length === 0, p.errors);
+if (process.argv[3]) await p.shot(process.argv[3]);
+await p.close();
+process.exit(bad ? 1 : 0);

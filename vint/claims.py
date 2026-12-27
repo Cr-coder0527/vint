@@ -72,6 +72,10 @@ META = re.compile(r"^(?:sources?(?: officielles)?(?: consultées)?|recherche web
                   r"official sources|web search|\[\w?\d+\])", re.I)
 
 
+def _shorten(text, room=320):
+    return text if len(text) <= room else re.sub(r"\W*\s\S*$", "", text[:room]) + "…"
+
+
 @dataclass
 class Claim:
     text: str
@@ -84,7 +88,11 @@ class Claim:
 
     def as_dict(self):
         return {"text": self.text[:160], "state": self.state, "source": self.source, "support": round(self.support, 2),
-                "why": self.why, "proof": self.proof[:320], "near": round(self.near, 2)}
+                "why": self.why, "proof": _shorten(self.proof), "near": round(self.near, 2), "proven": self.proven}
+
+    @property
+    def proven(self):
+        return self.state == "confirmed" and self.near >= NEAR
 
 
 @dataclass
@@ -137,7 +145,7 @@ class Check:
         backed claims was enough before: an answer with one false sentence out of three was called verified."""
         if not self.claims or self.counts["contradicted"]:
             return False
-        held = [c for c in self.claims if c.state == "confirmed" and c.near >= NEAR]
+        held = [c for c in self.claims if c.proven]
         return len(held) * 3 >= len(self.claims) * 2 and all(c in held or c.state in ("confirmed", "partial") and c.near >= NEAR / 2 for c in self.claims)
 
     @property
@@ -288,6 +296,8 @@ def proof_in(claim, passage_text, passage_title="", given=frozenset()):
             s = _support(claim, part, passage_title, given)
             if s > best + 1e-9:
                 best, where = s, part
+                if part != line and _support(claim, line, passage_title, given) > s - 0.1:
+                    where = line  # the neighbour adds next to nothing: one sentence is easier to read
     return best, re.sub(r"\s+", " ", where)
 
 

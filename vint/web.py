@@ -41,9 +41,10 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from vint import NAME, __version__, certainty
+from vint import NAME, __version__, watch
 
 ATLAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "atlas.js")
+CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "character.js")
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "web.html")
 
 
@@ -95,8 +96,14 @@ class PhasePrinter:
     "text" when it starts thinking or writing, "call" with the tool it calls."""
 
     def __init__(self, brain, emit):
-        self.b, self.emit = brain, emit
+        self.b = brain
         self.kind, self.buf = None, []
+
+        def out(ev):
+            if ev is not None:
+                watch.again()  # the model wrote: a check or a search after it is a new one
+            emit(ev)
+        self.emit = out
 
     def event(self, kind, call=None):
         """The same, from an open model (vint/neural/writer.py), whose tokens are not Vint's. None: still going."""
@@ -176,8 +183,6 @@ class Worker(threading.Thread):
         return history
 
     def answer(self, req, events, cancelled):
-        from vint.cli import LEVELS, answer
-
         def emit(ev):
             if cancelled.is_set():
                 raise Stop()
@@ -186,38 +191,43 @@ class Worker(threading.Thread):
 
         try:
             emit(None)  # stopped while it waited for its turn
-            from vint import memory as kept
-            lang = req.get("lang") if req.get("lang") in ("fr", "en") else "en"
-            said = kept.command(str(req["question"]), lang)  # "retiens que...", "qu'as-tu en mémoire ?": no model
-            if said is not None:
-                events.put({"t": "done", "segs": [{"text": "\n".join(said)}], "lang": lang, "memory_changed": True})
-                return
-            history = list(req.get("history") or [])
-            memory = list(history)  # what the solver reads: the network drawn earlier must not be forgotten
-            used = kept.as_turn(req.get("memory_space") or None, lang) if req.get("use_memory") and kept.enabled() else None
-            if used is not None:  # what the user asked Vint to keep, read as said before the conversation
-                memory.insert(0, used)
-                emit({"t": "memory", "items": len(used["memory"])})
-            history = [plain(t) for t in history]
-            self.tools.lang = req.get("lang") if req.get("lang") in ("fr", "en") else "en"
-            if req.get("model") and req.get("model") != "classic":
-                return self.answer_family(req, history, memory, emit, events)
-            history = self.shorten(history)
-            effort = req.get("effort") if req.get("effort") in LEVELS else "medium"
-            segs = answer(self.brain, self.tools, history, str(req["question"]), effort=effort,
-                          printer=StreamPrinter(self.brain, emit),
-                          on_result=lambda call, result: emit({"t": "result", "call": call, "text": result}),
-                          on_try=lambda n, total: emit({"t": "try", "n": n, "of": total}), exact=True, memory=memory)
-            done = {"t": "done", "segs": segs, "lang": self.tools.lang}
-            if effort == "max":
-                done["votes"] = self.brain.votes
-            events.put(done)
+            with watch.listen(lambda kind: emit({"t": "state", "kind": kind})):  # what the character shows
+                self.answer_one(req, events, emit)
         except Stop:
             events.put({"t": "done", "segs": None, "stopped": True})
         except Exception as e:  # the page must always get an end
             events.put({"t": "error", "text": f"{type(e).__name__}: {e}"})
         finally:
             events.put(None)
+
+    def answer_one(self, req, events, emit):
+        from vint.cli import LEVELS, answer
+        from vint import memory as kept
+        lang = req.get("lang") if req.get("lang") in ("fr", "en") else "en"
+        said = kept.command(str(req["question"]), lang)  # "retiens que...", "qu'as-tu en mémoire ?": no model
+        if said is not None:
+            events.put({"t": "done", "segs": [{"text": "\n".join(said)}], "lang": lang, "memory_changed": True})
+            return
+        history = list(req.get("history") or [])
+        memory = list(history)  # what the solver reads: the network drawn earlier must not be forgotten
+        used = kept.as_turn(req.get("memory_space") or None, lang) if req.get("use_memory") and kept.enabled() else None
+        if used is not None:  # what the user asked Vint to keep, read as said before the conversation
+            memory.insert(0, used)
+            emit({"t": "memory", "items": len(used["memory"])})
+        history = [plain(t) for t in history]
+        self.tools.lang = req.get("lang") if req.get("lang") in ("fr", "en") else "en"
+        if req.get("model") and req.get("model") != "classic":
+            return self.answer_family(req, history, memory, emit, events)
+        history = self.shorten(history)
+        effort = req.get("effort") if req.get("effort") in LEVELS else "medium"
+        segs = answer(self.brain, self.tools, history, str(req["question"]), effort=effort,
+                      printer=StreamPrinter(self.brain, emit),
+                      on_result=lambda call, result: emit({"t": "result", "call": call, "text": result}),
+                      on_try=lambda n, total: emit({"t": "try", "n": n, "of": total}), exact=True, memory=memory)
+        done = {"t": "done", "segs": segs, "lang": self.tools.lang}
+        if effort == "max":
+            done["votes"] = self.brain.votes
+        events.put(done)
 
     def answer_family(self, req, history, memory, emit, events):
         """One answer by a model profile: choice, online lookups, checked tries."""
@@ -264,9 +274,7 @@ class Worker(threading.Thread):
                  "issues": x.report.labels("hard", lang) + x.report.labels("soft", lang)} for i, x in enumerate(res.tries)]
         events.put({"t": "done", "segs": res.segs, "lang": self.tools.lang, "family": {
             "model": choice.profile.id, "title": choice.profile.title, "level": choice.level, "status": res.status,
-            "certainty": certainty.of_status(res.status, lang, partial=bool(getattr(getattr(res, "problem", None), "limits", None)),
-                                             checked=getattr(getattr(res, "problem", None), "checked", "") or "" if getattr(res, "problem", None) is not None else True,
-                                             explained=bool(res.knowledge) and bool(res.tries)),
+            "certainty": j["certainty"], "careful": j["careful"],
             "checked": getattr(getattr(res, "problem", None), "checked", "") or "",
             "tries": len(res.tries), "agree": res.agree, "kept": res.kept + 1 if res.tries else 0,
             "skipped": res.skipped, "seconds": round(res.seconds, 1), "ms": round(res.seconds * 1000, 1), "backend": self.plan.backend,
@@ -310,6 +318,9 @@ def make_handler(worker):
                 return self._send(200, page, "text/html; charset=utf-8")
             if self.path.split("?")[0] == "/atlas.js":  # asked for when a message has a diagram
                 with open(ATLAS, "rb") as f:
+                    return self._send(200, f.read(), "text/javascript; charset=utf-8")
+            if self.path.split("?")[0] == "/character.js":
+                with open(CHARACTER, "rb") as f:
                     return self._send(200, f.read(), "text/javascript; charset=utf-8")
             if self.path == "/api/info":
                 worker.ready.wait()

@@ -36,6 +36,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 
+from vint import watch
 from vint.family import fold
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -811,6 +812,7 @@ def search(terms, subject=None, lang="fr", k=8, per_doc=2, extra=(), want_side=F
     define=True, what says what the subject is comes first: a document titled by it,
     a definition sentence, a base specification (cited by many RFCs) before its
     extensions."""
+    watch.tell("searching")
     c = connect()
     if c is None:
         return []

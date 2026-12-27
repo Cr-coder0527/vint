@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from vint import certainty, family, reasoning, resources, trace
+from vint import certainty, family, reasoning, resources, trace, watch
 from vint.chat_format import detect_lang
 from vint.neural import figures, network, registry, route
 
@@ -68,6 +68,7 @@ def answer_question(brain, tools, history, q, model="auto", level=None, online=F
     it; an open model gets the conversation whole. Returns (choice, analysis, Result)."""
     t0 = time.perf_counter()
     model = getattr(model, "id", model)
+    watch.tell("calculating")
     problem = reasoning.exercise(q, history if memory is None else memory, tools, mode)
     leads = not route.stands(problem)  # an engine with leads only: a profile with an open model reads the message itself
     about = q if problem is None or leads else problem.knowledge
@@ -115,6 +116,19 @@ def notes_of(res):
     return [t for t in texts if t not in model]
 
 
+def certainty_of(res, lang):
+    """How sure an answer is (vint/certainty.py): the level, its words, why."""
+    p = res.problem
+    return certainty.of_status(res.status, res.lang or lang, partial=bool(getattr(p, "limits", None)) if p is not None else False,
+                               checked=getattr(p, "checked", "") or "" if p is not None else True, explained=bool(res.knowledge) and bool(res.tries))
+
+
+def careful_of(res):
+    """Whether the answer starts with a warning: a false idea in the question, or commands that could cut the user off."""
+    data = getattr(res.problem, "data", None)
+    return bool(res.premises is not None and res.premises.corrections) or bool(isinstance(data, dict) and data.get("careful"))
+
+
 def to_json(question, choice, analysis, res, plan, lang):
     out = {"question": question, "lang": lang, "effort": family.EFFORT_TO_LEVEL.get(choice.level, choice.level),
            "status": LEGACY_STATUS[res.status], "answer": "", "calls": [],
@@ -124,8 +138,7 @@ def to_json(question, choice, analysis, res, plan, lang):
            "skipped_tries": res.skipped, "seconds": round(res.seconds, 2), "tokens": res.tokens,
            "backend": plan.backend, "quiet": plan.quiet, "why": choice.why, "engine": figures.figures(choice.profile, res),
            "verification": res.report.as_dict(lang), "notes": [], "sources": [],
-           "certainty": certainty.of_status(res.status, res.lang or lang, partial=bool(getattr(res.problem, "limits", None)) if res.problem is not None else False,
-                                            checked=getattr(res.problem, "checked", "") or "" if res.problem is not None else True, explained=bool(res.knowledge) and bool(res.tries))}  # vint/certainty.py: the level, its words, why
+           "certainty": certainty_of(res, lang), "careful": careful_of(res)}
     kept = res.tries[res.kept].segs if res.tries else []
     texts = []
     for s in kept:
@@ -165,7 +178,9 @@ def to_json(question, choice, analysis, res, plan, lang):
 
 def main(a, allow):
     from vint.cli import BOLD, DIM, NAME, RESET, Brain, resolve, show
+    from vint.face import Live, answered, head, utf8
     from vint.tools import Tools
+    from vint.web import PhasePrinter
 
     weights = resolve(a.weights)
     plan = resources.plan(weights, a.backend, a.max_time, hard=bool(a.max_time))
@@ -176,9 +191,11 @@ def main(a, allow):
 
     def one(q, history):
         steps = []
-        choice, analysis, res = answer_question(brain, tools, history, q, state["model"], state["level"], a.online,
-                                                a.max_time, a.mode, resources.seconds_per_try(plan.backend),
-                                                on_step=steps.append, audience=getattr(a, "level_of_explanation", None))
+        with Live(detect_lang(q, tools.lang)).shown() as live:
+            events = {"printer_for": lambda: PhasePrinter(brain, live.follow)} if live.on and not a.json else {}
+            choice, analysis, res = answer_question(brain, tools, history, q, state["model"], state["level"], a.online,
+                                                    a.max_time, a.mode, resources.seconds_per_try(plan.backend),
+                                                    on_step=steps.append, audience=getattr(a, "level_of_explanation", None), **events)
         trace.save(res, q, "cli", analysis=analysis, why=choice.why, steps=steps)
         return choice, analysis, res
 
@@ -193,6 +210,7 @@ def main(a, allow):
 
     def footer(res):
         n = len(res.tries)
+        print(answered(res.status, certainty_of(res, tools.lang), careful_of(res)))
         if res.problem is not None:
             origins = sorted({s.origin for s in res.problem.statements})
             print(f"{DIM}({res.status}, {res.seconds * 1000:.0f} ms, no try of the model{' for the calculation' if n else ''})"
@@ -226,7 +244,7 @@ def main(a, allow):
         show([s for s in res.segs if not (a.hide_think and "think" in s)])
         footer(res)
         return
-    print(f"{BOLD}{NAME}{RESET} — the tcpcat AI, model {state['model']}, reasoning {state['level'] or 'default'} "
+    print(f"{head('idle', colour=sys.stdout.isatty(), utf8=utf8(sys.stdout))} {BOLD}{NAME}{RESET} — the tcpcat AI, model {state['model']}, reasoning {state['level'] or 'default'} "
           f"({plan.backend}). Ctrl-D quits, /reset clears the history, /model and /reasoning change them.")
     for note in plan.notes:
         print(f"{DIM}{note}{RESET}")
