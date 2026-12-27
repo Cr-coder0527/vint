@@ -48,6 +48,9 @@ Vint is not released: these are the states of the code.
   the slowest profile, which compares sources.
 - An answer the sources do not fully back says how many of its sentences they
   do back.
+- With the network off, each lookup says "offline, nothing sent", instead of
+  showing the name of a site as if it had been asked.
+- A long answer is shown from its first line, where a warning is.
 
 **It knows more**
 - 80 more services (Proxmox, LDAP, NTP, DHCP, Jellyfin, WinBox, Zabbix...),
