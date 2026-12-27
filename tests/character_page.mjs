@@ -45,6 +45,14 @@ const place = () => p.run(() => { const v = $("threadView").getBoundingClientRec
 await ask("je veux bloquer le port 22 avec ufw"); await sleep(700);
 let at = await place();
 check("a long answer shows its beginning, the question above it", /^Attention/.test(at.word) && at.question >= 0 && at.first > at.question && at.first < at.room && at.left > 40, at);
+const seen = [];
+for (const height of [680, 720, 760, 820]) {  // whether it nearly fits or not
+  await p.send("Emulation.setDeviceMetricsOverride", {width: 1280, height, deviceScaleFactor: 1, mobile: false}); await sleep(150);
+  await ask("je veux bloquer le port 22 avec ufw"); await sleep(700);
+  at = await place(); seen.push({height, first: Math.round(at.first), room: Math.round(at.room), bar: await p.run(() => $("topbar").getBoundingClientRect().bottom - $("threadView").getBoundingClientRect().top)});
+}
+check("its warning is never cut, whatever the height of the window", seen.every(x => x.first >= Math.max(0, x.bar) && x.first < x.room), seen);
+await p.send("Emulation.setDeviceMetricsOverride", {width: 1280, height: 640, deviceScaleFactor: 1, mobile: false}); await sleep(150);
 await ask("combien d'hôtes dans un /26 ?"); await sleep(700);
 at = await place();
 check("a short one is shown whole, at the bottom", at.left < 2 && at.first < at.room, at);
