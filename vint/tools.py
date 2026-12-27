@@ -191,7 +191,7 @@ PORT_FIELDS = ("Ports", "UDP")
 # words around a service name that are not part of it: "NTP server", "le protocole DHCP"
 SERVICE_WORDS = {"server", "serveur", "service", "services", "protocol", "protocole", "daemon", "the", "le", "la", "les", "l"}
 # the registry's own names, when they are not the usual one
-IANA_NAMES = {"dhcp": ("bootps", "bootpc"), "bootp": ("bootps", "bootpc"), "dns": ("domain",), "snmp": ("snmp", "snmptrap")}
+IANA_NAMES = {"dhcp": ("bootps", "bootpc"), "bootp": ("bootps", "bootpc"), "dns": ("domain",), "snmp": ("snmp", "snmptrap"), "whois": ("nicname",)}
 
 
 SCAN_MAX_PORTS = 1000
@@ -213,6 +213,10 @@ class Tools:
         self.fmt = fmt
         self.dict = json.load(open(os.path.join(DATA, "dictionary.json"), encoding="utf-8"))
         self._apply_fixes(None if fmt >= 2 else PORT_FIELDS)
+        # services tcpcat does not know yet (training/build_services_more.py); tcpcat's own card always comes first
+        with open(os.path.join(DATA, "dictionary_more.json"), encoding="utf-8") as f:
+            known = {e["ID"] for e in self.dict}
+            self.dict += [e for e in json.load(f) if e["ID"] not in known]
         self.by_key = {}
         for e in self.dict:
             for k in [e["ID"], e["Name"], e["NameFR"]] + (e["Aliases"] or []) + (e["Products"] or []):

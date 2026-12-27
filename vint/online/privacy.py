@@ -112,7 +112,8 @@ etc""".split())
 def _vocabulary(tools):
     """The public vocabulary shipped with Vint: the words of the RFC index titles (an
     acronym once, any other word at least twice, so that a person named in a single
-    title stays out) and of tcpcat's service dictionary (names and texts, FR and EN)."""
+    title stays out), of tcpcat's service dictionary (names and texts, FR and EN), and the names of
+    the services added to it: their texts are Vint's own sentences, whose verbs are no subject."""
     vocab = getattr(tools, "_public_words", None)
     if vocab is not None:
         return vocab
@@ -133,7 +134,7 @@ def _vocabulary(tools):
                 caps.add(fold(w))
     vocab |= caps | {w for w, n in count.items() if n >= 2}
     for e in tools.dict:
-        for k in ("Name", "NameFR", "ID", "Aliases", "Products", "What", "Why", "Hint"):
+        for k in ("Name", "NameFR", "ID", "Aliases", "Products") + (() if e.get("Source") else ("What", "Why", "Hint")):
             vocab.update(fold(w) for w in words(e.get(k) or ""))
     tools._public_words = vocab
     return vocab

@@ -1,0 +1,2685 @@
+[
+{
+"ID": "ldap",
+"Name": "LDAP",
+"NameFR": "LDAP",
+"Category": "administration",
+"Protocol": "ldap",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+389
+],
+"UDP": [
+389
+],
+"Aliases": [
+"openldap",
+"slapd",
+"cldap"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Directory of accounts, groups and machines (OpenLDAP, Active Directory).",
+"FR": "Annuaire des comptes, des groupes et des machines (OpenLDAP, Active Directory)."
+},
+"Why": {
+"EN": "Without TLS a simple login sends its password in clear text, and an open directory gives away accounts and groups; over UDP it also serves amplification attacks.",
+"FR": "Sans TLS, une connexion simple envoie son mot de passe en clair, et un annuaire ouvert révèle comptes et groupes ; en UDP, il sert aussi à des attaques par amplification."
+},
+"Hint": {
+"EN": "Require StartTLS or LDAPS (636), and allow only the machines that need it.",
+"FR": "Exiger StartTLS ou LDAPS (636), et n'autoriser que les machines qui en ont besoin."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc4511"
+},
+{
+"ID": "ldaps",
+"Name": "LDAP over TLS",
+"NameFR": "LDAP sur TLS",
+"Category": "administration",
+"Protocol": "ldaps",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+636
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Directory (LDAP) inside TLS.",
+"FR": "Annuaire (LDAP) dans TLS."
+},
+"Why": {
+"EN": "The traffic is encrypted, but whoever reaches it can still try passwords and read what the directory leaves open.",
+"FR": "Les échanges sont chiffrés, mais quiconque l'atteint peut encore essayer des mots de passe et lire ce que l'annuaire laisse ouvert."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements"
+},
+{
+"ID": "global-catalog",
+"Name": "Active Directory global catalog",
+"NameFR": "Catalogue global Active Directory",
+"Category": "windows",
+"Protocol": "global-catalog",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+3268,
+3269
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Search in all the domains of an Active Directory forest (3268, or 3269 inside TLS).",
+"FR": "Recherche dans tous les domaines d'une forêt Active Directory (3268, ou 3269 dans TLS)."
+},
+"Why": {
+"EN": "It describes the accounts and machines of the whole company.",
+"FR": "Il décrit les comptes et les machines de toute l'entreprise."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements"
+},
+{
+"ID": "kerberos",
+"Name": "Kerberos",
+"NameFR": "Kerberos",
+"Category": "administration",
+"Protocol": "kerberos",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+88
+],
+"UDP": [
+88
+],
+"Aliases": [
+"kdc",
+"krb5"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Proves who a user or a machine is, with tickets; the login of Active Directory.",
+"FR": "Prouve l'identité d'un utilisateur ou d'une machine avec des tickets ; l'authentification d'Active Directory."
+},
+"Why": {
+"EN": "Exposed, it lets anyone test account names and passwords against the domain.",
+"FR": "Exposé, il permet à n'importe qui de tester des noms de comptes et des mots de passe du domaine."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc4120"
+},
+{
+"ID": "ntp",
+"Name": "NTP",
+"NameFR": "NTP",
+"Category": "administration",
+"Protocol": "ntp",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+123
+],
+"Aliases": [
+"ntpd",
+"chrony",
+"chronyd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Sets the clocks of the machines.",
+"FR": "Met les horloges des machines à l'heure."
+},
+"Why": {
+"EN": "An old or badly set server answers with far more than it is asked and serves amplification attacks.",
+"FR": "Un serveur ancien ou mal réglé répond bien plus qu'on ne lui demande et sert à des attaques par amplification."
+},
+"Hint": {
+"EN": "A machine that only sets its own clock needs no open port. A server: up to date, and queries of its state refused from outside.",
+"FR": "Une machine qui met seulement sa propre horloge à l'heure n'a besoin d'aucun port ouvert. Un serveur : à jour, et les requêtes d'état refusées de l'extérieur."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc5905"
+},
+{
+"ID": "dhcp",
+"Name": "DHCP",
+"NameFR": "DHCP",
+"Category": "administration",
+"Protocol": "dhcp",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+67,
+68
+],
+"Aliases": [
+"dhcpd",
+"isc-dhcp-server",
+"kea"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Gives machines their address, gateway and name servers (server on 67, client on 68).",
+"FR": "Donne aux machines leur adresse, leur passerelle et leurs serveurs de noms (serveur sur 67, client sur 68)."
+},
+"Why": {
+"EN": "The first request is broadcast on the local network, and in practice nothing proves who answers: a second server can hand out a false gateway.",
+"FR": "La première demande est diffusée sur le réseau local, et en pratique rien ne prouve qui répond : un second serveur peut distribuer une fausse passerelle."
+},
+"Hint": {
+"EN": "Never open it on the internet side; on the switches, DHCP snooping blocks false servers, once the real server's port has been declared as trusted.",
+"FR": "Ne jamais l'ouvrir côté Internet ; sur les commutateurs, le DHCP snooping bloque les faux serveurs, une fois le port du vrai serveur déclaré de confiance."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc2131"
+},
+{
+"ID": "dhcpv6",
+"Name": "DHCPv6",
+"NameFR": "DHCPv6",
+"Category": "administration",
+"Protocol": "dhcpv6",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+546,
+547
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Gives machines IPv6 settings (server on 547, client on 546).",
+"FR": "Donne aux machines leurs réglages IPv6 (serveur sur 547, client sur 546)."
+},
+"Why": {
+"EN": "Like DHCP, a false server on the local network can mislead the machines.",
+"FR": "Comme pour DHCP, un faux serveur sur le réseau local peut tromper les machines."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc8415"
+},
+{
+"ID": "tftp",
+"Name": "TFTP",
+"NameFR": "TFTP",
+"Category": "file-transfer",
+"Protocol": "tftp",
+"Exposure": "private",
+"Risk": "high",
+"Ports": null,
+"UDP": [
+69
+],
+"Aliases": [
+"tftpd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Very simple file transfer, used to start machines over the network and to update equipment.",
+"FR": "Transfert de fichiers très simple, utilisé pour démarrer des machines par le réseau et mettre à jour des équipements."
+},
+"Why": {
+"EN": "It has no login and no encryption: whoever reaches it can read the files it offers.",
+"FR": "Il n'a ni authentification ni chiffrement : quiconque l'atteint peut lire les fichiers proposés."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc1350"
+},
+{
+"ID": "syslog",
+"Name": "Syslog",
+"NameFR": "Syslog",
+"Category": "monitoring",
+"Protocol": "syslog",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+514
+],
+"Aliases": [
+"rsyslog",
+"syslog-ng"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Receives the logs of other machines; many servers also listen on 514/tcp.",
+"FR": "Reçoit les journaux d'autres machines ; beaucoup de serveurs écoutent aussi sur 514/tcp."
+},
+"Why": {
+"EN": "Over UDP the logs travel in clear text and anyone can send false ones.",
+"FR": "En UDP, les journaux circulent en clair et n'importe qui peut en envoyer de faux."
+},
+"Hint": {
+"EN": "Use syslog over TLS (6514) between sites, and allow only the machines that log.",
+"FR": "Entre sites, passer par syslog sur TLS (6514), et n'autoriser que les machines qui journalisent."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc5426"
+},
+{
+"ID": "syslog-tls",
+"Name": "Syslog over TLS",
+"NameFR": "Syslog sur TLS",
+"Category": "monitoring",
+"Protocol": "syslog-tls",
+"Exposure": "restricted",
+"Risk": "low",
+"Ports": [
+6514
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Receives logs inside TLS.",
+"FR": "Reçoit des journaux dans TLS."
+},
+"Why": {
+"EN": "",
+"FR": ""
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc5425"
+},
+{
+"ID": "bgp",
+"Name": "BGP",
+"NameFR": "BGP",
+"Category": "administration",
+"Protocol": "bgp",
+"Exposure": "restricted",
+"Risk": "high",
+"Ports": [
+179
+],
+"UDP": null,
+"Aliases": [
+"bgpd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Routers exchange the routes between networks through it.",
+"FR": "Les routeurs s'y échangent les routes entre réseaux."
+},
+"Why": {
+"EN": "A session opened by the wrong peer, or cut from outside, changes or removes routes.",
+"FR": "Une session ouverte par le mauvais voisin, ou coupée de l'extérieur, change ou retire des routes."
+},
+"Hint": {
+"EN": "Allow only the addresses of the configured peers, and protect the sessions (TCP-AO or MD5, GTSM).",
+"FR": "N'autoriser que les adresses des voisins configurés, et protéger les sessions (TCP-AO ou MD5, GTSM)."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc4271"
+},
+{
+"ID": "dns-over-tls",
+"Name": "DNS over TLS / QUIC",
+"NameFR": "DNS sur TLS / QUIC",
+"Category": "dns",
+"Protocol": "dns-over-tls",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+853
+],
+"UDP": [
+853
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Encrypted DNS: over TLS (853/tcp) or QUIC (853/udp).",
+"FR": "DNS chiffré : sur TLS (853/tcp) ou QUIC (853/udp)."
+},
+"Why": {
+"EN": "Normal on a resolver meant for everyone.",
+"FR": "Normal sur un résolveur ouvert à tous."
+},
+"Hint": {
+"EN": "A resolver for the house or the company should answer its own networks only.",
+"FR": "Un résolveur pour la maison ou l'entreprise ne devrait répondre qu'à ses propres réseaux."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7858"
+},
+{
+"ID": "mdns",
+"Name": "mDNS (Bonjour, Avahi)",
+"NameFR": "mDNS (Bonjour, Avahi)",
+"Category": "dns",
+"Protocol": "mdns",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+5353
+],
+"Aliases": [
+"bonjour-service",
+"avahi",
+"avahi-daemon"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Machines of one local network find each other by name (.local).",
+"FR": "Les machines d'un même réseau local se trouvent par leur nom (.local)."
+},
+"Why": {
+"EN": "Seen from the internet, it describes the machine and serves amplification attacks.",
+"FR": "Vu d'Internet, il décrit la machine et sert à des attaques par amplification."
+},
+"Hint": {
+"EN": "Block 5353/udp on the internet side.",
+"FR": "Bloquer 5353/udp côté Internet."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc6762"
+},
+{
+"ID": "ssdp",
+"Name": "SSDP / UPnP",
+"NameFR": "SSDP / UPnP",
+"Category": "iot",
+"Protocol": "ssdp",
+"Exposure": "private",
+"Risk": "high",
+"Ports": null,
+"UDP": [
+1900
+],
+"Aliases": [
+"upnp",
+"miniupnpd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Announces UPnP devices on the local network: boxes, televisions, printers.",
+"FR": "Annonce les appareils UPnP du réseau local : box, téléviseurs, imprimantes."
+},
+"Why": {
+"EN": "Open to the internet, it serves amplification attacks and gives away the device.",
+"FR": "Ouvert sur Internet, il sert à des attaques par amplification et révèle l'appareil."
+},
+"Hint": {
+"EN": "Block 1900/udp on the internet side.",
+"FR": "Bloquer 1900/udp côté Internet."
+},
+"Source": "https://openconnectivity.org/upnp-specs/UPnP-arch-DeviceArchitecture-v2.0-20200417.pdf"
+},
+{
+"ID": "radius",
+"Name": "RADIUS",
+"NameFR": "RADIUS",
+"Category": "administration",
+"Protocol": "radius",
+"Exposure": "private",
+"Risk": "high",
+"Ports": null,
+"UDP": [
+1812,
+1813
+],
+"Aliases": [
+"freeradius"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Checks the logins of Wi-Fi, VPN and equipment (1812), and records their sessions (1813).",
+"FR": "Vérifie les connexions au Wi-Fi, au VPN et aux équipements (1812), et enregistre leurs sessions (1813)."
+},
+"Why": {
+"EN": "On these ports it is only protected by a shared secret and MD5; over TLS or DTLS (2083) it is encrypted.",
+"FR": "Sur ces ports, il n'est protégé que par un secret partagé et MD5 ; sur TLS ou DTLS (2083), il est chiffré."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc2865"
+},
+{
+"ID": "tacacs",
+"Name": "TACACS+",
+"NameFR": "TACACS+",
+"Category": "administration",
+"Protocol": "tacacs",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+49
+],
+"UDP": null,
+"Aliases": [
+"tacacs+",
+"tac_plus"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Checks who may administer routers and switches, command by command.",
+"FR": "Vérifie qui peut administrer routeurs et commutateurs, commande par commande."
+},
+"Why": {
+"EN": "Its obfuscation is not encryption: the RFC asks for a protected network.",
+"FR": "Son brouillage n'est pas un chiffrement : la RFC demande un réseau protégé."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc8907"
+},
+{
+"ID": "rlogin",
+"Name": "rexec, rlogin, rsh",
+"NameFR": "rexec, rlogin, rsh",
+"Category": "remote-access",
+"Protocol": "rlogin",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+512,
+513,
+514
+],
+"UDP": null,
+"Aliases": [
+"rsh",
+"rexec",
+"rlogind"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Remote shells from before SSH.",
+"FR": "Accès distants d'avant SSH."
+},
+"Why": {
+"EN": "They send everything in clear text, and rlogin and rsh can trust the mere address of the caller.",
+"FR": "Ils envoient tout en clair, et rlogin et rsh peuvent se fier à la seule adresse de l'appelant."
+},
+"Hint": {
+"EN": "Remove them and use SSH.",
+"FR": "Les retirer et utiliser SSH."
+},
+"Source": "https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.txt"
+},
+{
+"ID": "ipsec",
+"Name": "IPsec (IKE)",
+"NameFR": "IPsec (IKE)",
+"Category": "vpn",
+"Protocol": "ipsec",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+500,
+4500
+],
+"Aliases": [
+"ike",
+"ikev2",
+"strongswan",
+"libreswan"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Opens the IPsec tunnels of a VPN gateway (4500 behind NAT).",
+"FR": "Ouvre les tunnels IPsec d'une passerelle VPN (4500 derrière un NAT)."
+},
+"Why": {
+"EN": "A VPN gateway has to be reachable.",
+"FR": "Une passerelle VPN doit être joignable."
+},
+"Hint": {
+"EN": "IKEv2, certificates or long keys, and updates.",
+"FR": "IKEv2, certificats ou clés longues, et mises à jour."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7296"
+},
+{
+"ID": "l2tp",
+"Name": "L2TP",
+"NameFR": "L2TP",
+"Category": "vpn",
+"Protocol": "l2tp",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": null,
+"UDP": [
+1701
+],
+"Aliases": [
+"xl2tpd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Tunnel used by older VPNs.",
+"FR": "Tunnel utilisé par d'anciens VPN."
+},
+"Why": {
+"EN": "It encrypts nothing by itself: it is meant to travel inside IPsec.",
+"FR": "Il ne chiffre rien par lui-même : il est fait pour passer dans IPsec."
+},
+"Hint": {
+"EN": "Accept 1701/udp only inside IPsec.",
+"FR": "N'accepter 1701/udp que dans IPsec."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc2661"
+},
+{
+"ID": "pptp",
+"Name": "PPTP",
+"NameFR": "PPTP",
+"Category": "vpn",
+"Protocol": "pptp",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+1723
+],
+"UDP": null,
+"Aliases": [
+"pptpd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Old VPN protocol.",
+"FR": "Ancien protocole de VPN."
+},
+"Why": {
+"EN": "Its login and its encryption have been broken for years.",
+"FR": "Son authentification et son chiffrement sont cassés depuis des années."
+},
+"Hint": {
+"EN": "Replace it with WireGuard, OpenVPN or IPsec.",
+"FR": "Le remplacer par WireGuard, OpenVPN ou IPsec."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc2637"
+},
+{
+"ID": "tailscale",
+"Name": "Tailscale",
+"NameFR": "Tailscale",
+"Category": "vpn",
+"Protocol": "tailscale",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+41641
+],
+"Aliases": [
+"tailscaled"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Private network between machines, built on WireGuard.",
+"FR": "Réseau privé entre machines, bâti sur WireGuard."
+},
+"Why": {
+"EN": "It works without any open port; opening this one only helps direct connections.",
+"FR": "Il fonctionne sans aucun port ouvert ; ouvrir celui-ci aide seulement les connexions directes."
+},
+"Hint": {
+"EN": "",
+"FR": ""
+},
+"Source": "https://tailscale.com/kb/1082/firewall-ports"
+},
+{
+"ID": "zerotier",
+"Name": "ZeroTier",
+"NameFR": "ZeroTier",
+"Category": "vpn",
+"Protocol": "zerotier",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+9993
+],
+"Aliases": [
+"zerotier-one"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Private network between machines.",
+"FR": "Réseau privé entre machines."
+},
+"Why": {
+"EN": "It normally works without opening a port in the router.",
+"FR": "Il fonctionne normalement sans ouvrir de port dans le routeur."
+},
+"Hint": {
+"EN": "",
+"FR": ""
+},
+"Source": "https://docs.zerotier.com/corporate-firewalls/"
+},
+{
+"ID": "vxlan",
+"Name": "VXLAN",
+"NameFR": "VXLAN",
+"Category": "administration",
+"Protocol": "vxlan",
+"Exposure": "private",
+"Risk": "high",
+"Ports": null,
+"UDP": [
+4789
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Carries a local network (layer 2) inside UDP between sites or container hosts.",
+"FR": "Transporte un réseau local (couche 2) dans UDP entre sites ou hôtes de conteneurs."
+},
+"Why": {
+"EN": "It has neither login nor encryption: whoever reaches it can inject traffic into the inner network.",
+"FR": "Il n'a ni authentification ni chiffrement : quiconque l'atteint peut injecter du trafic dans le réseau transporté."
+},
+"Hint": {
+"EN": "Allow only the tunnel's ends, or carry it inside IPsec or WireGuard.",
+"FR": "N'autoriser que les extrémités du tunnel, ou le faire passer dans IPsec ou WireGuard."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7348"
+},
+{
+"ID": "stun-turn",
+"Name": "STUN / TURN",
+"NameFR": "STUN / TURN",
+"Category": "voice",
+"Protocol": "stun-turn",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+3478,
+5349
+],
+"UDP": [
+3478,
+5349
+],
+"Aliases": [
+"stun",
+"turn-server",
+"coturn"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Helps calls and video conferences to cross NAT (5349 inside TLS or DTLS).",
+"FR": "Aide les appels et visioconférences à traverser le NAT (5349 dans TLS ou DTLS)."
+},
+"Why": {
+"EN": "A TURN server relays traffic for others: without accounts it becomes an open relay.",
+"FR": "Un serveur TURN relaie du trafic pour d'autres : sans comptes, il devient un relais ouvert."
+},
+"Hint": {
+"EN": "Require credentials, and refuse relaying to private addresses.",
+"FR": "Exiger des identifiants, et refuser le relais vers des adresses privées."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc8656"
+},
+{
+"ID": "proxmox",
+"Name": "Proxmox VE",
+"NameFR": "Proxmox VE",
+"Category": "administration",
+"Protocol": "proxmox",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+8006
+],
+"UDP": null,
+"Aliases": [
+"proxmox-ve",
+"pve",
+"pveproxy"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web administration of a Proxmox VE hypervisor (HTTPS).",
+"FR": "Administration web d'un hyperviseur Proxmox VE (HTTPS)."
+},
+"Why": {
+"EN": "It controls every virtual machine and container of the host.",
+"FR": "Elle contrôle toutes les machines virtuelles et tous les conteneurs de l'hôte."
+},
+"Hint": {
+"EN": "Keep it behind a VPN or a few allowed addresses, with two-factor login.",
+"FR": "À garder derrière un VPN ou quelques adresses autorisées, avec double authentification."
+},
+"Source": "https://pve.proxmox.com/wiki/Firewall"
+},
+{
+"ID": "proxmox-backup",
+"Name": "Proxmox Backup Server",
+"NameFR": "Proxmox Backup Server",
+"Category": "administration",
+"Protocol": "proxmox-backup",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+8007
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web administration and backup traffic of Proxmox Backup Server (HTTPS).",
+"FR": "Administration web et trafic de sauvegarde de Proxmox Backup Server (HTTPS)."
+},
+"Why": {
+"EN": "It holds the backups of the machines.",
+"FR": "Il contient les sauvegardes des machines."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://pbs.proxmox.com/docs/installation.html"
+},
+{
+"ID": "cockpit",
+"Name": "Cockpit web console",
+"NameFR": "Console web Cockpit",
+"Category": "administration",
+"Protocol": "cockpit",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+9090
+],
+"UDP": null,
+"Aliases": [
+"cockpit-ws"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Administers a Linux server from the browser, with the system's accounts.",
+"FR": "Administre un serveur Linux depuis le navigateur, avec les comptes du système."
+},
+"Why": {
+"EN": "A guessed password gives the session of a system account.",
+"FR": "Un mot de passe deviné donne la session d'un compte du système."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://cockpit-project.org/running.html"
+},
+{
+"ID": "cpanel",
+"Name": "cPanel and WHM",
+"NameFR": "cPanel et WHM",
+"Category": "administration",
+"Protocol": "cpanel",
+"Exposure": "restricted",
+"Risk": "high",
+"Ports": [
+2082,
+2083,
+2086,
+2087,
+2095,
+2096
+],
+"UDP": null,
+"Aliases": [
+"whm",
+"cpanel/whm"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web hosting panels: cPanel (2083), WHM (2087) and webmail (2096); 2082, 2086 and 2095 are without TLS.",
+"FR": "Panneaux d'hébergement web : cPanel (2083), WHM (2087) et webmail (2096) ; 2082, 2086 et 2095 sont sans TLS."
+},
+"Why": {
+"EN": "WHM administers the whole server.",
+"FR": "WHM administre tout le serveur."
+},
+"Hint": {
+"EN": "Close the ports without TLS, and keep WHM to a few addresses, with two-factor login.",
+"FR": "Fermer les ports sans TLS, et réserver WHM à quelques adresses, avec double authentification."
+},
+"Source": "https://docs.cpanel.net/knowledge-base/general-systems-administration/how-to-configure-your-firewall-for-cpanel-services/"
+},
+{
+"ID": "directadmin",
+"Name": "DirectAdmin",
+"NameFR": "DirectAdmin",
+"Category": "administration",
+"Protocol": "directadmin",
+"Exposure": "restricted",
+"Risk": "high",
+"Ports": [
+2222
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web hosting panel.",
+"FR": "Panneau d'hébergement web."
+},
+"Why": {
+"EN": "It administers the sites, the mail and the databases of the server.",
+"FR": "Il administre les sites, la messagerie et les bases de données du serveur."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://docs.directadmin.com/getting-started/installation/"
+},
+{
+"ID": "nginx-proxy-manager",
+"Name": "Nginx Proxy Manager",
+"NameFR": "Nginx Proxy Manager",
+"Category": "administration",
+"Protocol": "nginx-proxy-manager",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+81
+],
+"UDP": null,
+"Aliases": [
+"npm-proxy"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Administration page of Nginx Proxy Manager (the sites themselves use 80 and 443).",
+"FR": "Page d'administration de Nginx Proxy Manager (les sites, eux, utilisent 80 et 443)."
+},
+"Why": {
+"EN": "It decides where the traffic of every site goes, and holds their certificates.",
+"FR": "Elle décide où va le trafic de chaque site et détient leurs certificats."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://nginxproxymanager.com/guide/"
+},
+{
+"ID": "winbox",
+"Name": "MikroTik WinBox and API",
+"NameFR": "MikroTik WinBox et API",
+"Category": "administration",
+"Protocol": "winbox",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+8291,
+8728,
+8729
+],
+"UDP": [
+20561
+],
+"Aliases": [
+"mikrotik",
+"routeros"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Administers a MikroTik router: WinBox (8291, or 20561/udp by MAC address), API (8728, or 8729 inside TLS).",
+"FR": "Administre un routeur MikroTik : WinBox (8291, ou 20561/udp par adresse MAC), API (8728, ou 8729 dans TLS)."
+},
+"Why": {
+"EN": "Robots look for it, and old versions of RouterOS let anyone read the accounts (CVE-2018-14847).",
+"FR": "Des robots le cherchent, et d'anciennes versions de RouterOS laissaient lire les comptes (CVE-2018-14847)."
+},
+"Hint": {
+"EN": "Allow it from the local network only, turn off the API if nothing uses it, and update RouterOS.",
+"FR": "Ne l'autoriser que depuis le réseau local, couper l'API si rien ne l'utilise, et mettre RouterOS à jour."
+},
+"Source": "https://manual.mikrotik.com/docs/management-tools/winbox"
+},
+{
+"ID": "synology-dsm",
+"Name": "Synology DSM",
+"NameFR": "Synology DSM",
+"Category": "administration",
+"Protocol": "synology-dsm",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+5000,
+5001
+],
+"UDP": null,
+"Aliases": [
+"synology"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web interface of a Synology NAS: 5000 in clear text, 5001 with HTTPS.",
+"FR": "Interface web d'un NAS Synology : 5000 en clair, 5001 en HTTPS."
+},
+"Why": {
+"EN": "It gives access to the files and to the administration of the NAS, a target of ransomware.",
+"FR": "Elle donne accès aux fichiers et à l'administration du NAS, cible de rançongiciels."
+},
+"Hint": {
+"EN": "Reach it through a VPN, with two-factor login; never 5000 from outside.",
+"FR": "Y accéder par un VPN, avec double authentification ; jamais 5000 depuis l'extérieur."
+},
+"Source": "https://kb.synology.com/en-global/DSM/tutorial/What_network_ports_are_used_by_Synology_services"
+},
+{
+"ID": "rustdesk",
+"Name": "RustDesk server",
+"NameFR": "Serveur RustDesk",
+"Category": "remote-access",
+"Protocol": "rustdesk",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+21115,
+21116,
+21117,
+21118,
+21119
+],
+"UDP": [
+21116
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Self-hosted server that puts RustDesk remote desktops in touch and relays them.",
+"FR": "Serveur auto-hébergé qui met en relation les bureaux à distance RustDesk et les relaie."
+},
+"Why": {
+"EN": "The machines have to reach it.",
+"FR": "Les machines doivent pouvoir le joindre."
+},
+"Hint": {
+"EN": "Require the server's key on the relay (hbbr -k _) as well as in the clients: it does not relay for everyone then.",
+"FR": "Exiger la clé du serveur sur le relais (hbbr -k _) et pas seulement dans les clients : il ne relaie alors pas pour tout le monde."
+},
+"Source": "https://rustdesk.com/docs/en/self-host/"
+},
+{
+"ID": "iscsi",
+"Name": "iSCSI",
+"NameFR": "iSCSI",
+"Category": "file-transfer",
+"Protocol": "iscsi",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+3260
+],
+"UDP": null,
+"Aliases": [
+"iscsi-target"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Gives a server disks over the network.",
+"FR": "Fournit des disques à un serveur par le réseau."
+},
+"Why": {
+"EN": "Whoever opens the session gets the disks given to it, raw, and the traffic is not encrypted by default.",
+"FR": "Quiconque ouvre la session obtient les disques qui lui sont attribués, bruts, et les échanges ne sont pas chiffrés par défaut."
+},
+"Hint": {
+"EN": "Keep it on a storage network of its own, and name the initiators allowed on each disk.",
+"FR": "À garder sur un réseau de stockage séparé, en nommant les clients autorisés pour chaque disque."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7143"
+},
+{
+"ID": "ceph",
+"Name": "Ceph monitors",
+"NameFR": "Moniteurs Ceph",
+"Category": "file-transfer",
+"Protocol": "ceph",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+3300,
+6789
+],
+"UDP": null,
+"Aliases": [
+"ceph-mon"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Coordinates a Ceph storage cluster.",
+"FR": "Coordonne une grappe de stockage Ceph."
+},
+"Why": {
+"EN": "They hold the map and the keys of the storage.",
+"FR": "Ils détiennent la carte et les clés du stockage."
+},
+"Hint": {
+"EN": "Allow only the machines that use the storage: they talk to the monitors directly.",
+"FR": "N'autoriser que les machines qui utilisent le stockage : elles parlent directement aux moniteurs."
+},
+"Source": "https://docs.ceph.com/en/latest/rados/configuration/network-config-ref/"
+},
+{
+"ID": "docker-swarm",
+"Name": "Docker Swarm",
+"NameFR": "Docker Swarm",
+"Category": "orchestration",
+"Protocol": "docker-swarm",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+2377,
+7946
+],
+"UDP": [
+7946
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Management of a Docker Swarm (2377) and exchanges between its nodes (7946, and 4789/udp for the containers' networks).",
+"FR": "Gestion d'un Docker Swarm (2377) et échanges entre ses nœuds (7946, et 4789/udp pour les réseaux des conteneurs)."
+},
+"Why": {
+"EN": "The management port commands the whole cluster.",
+"FR": "Le port de gestion commande toute la grappe."
+},
+"Hint": {
+"EN": "Allow only the nodes of the cluster.",
+"FR": "N'autoriser que les nœuds de la grappe."
+},
+"Source": "https://docs.docker.com/engine/swarm/swarm-tutorial/"
+},
+{
+"ID": "docker-registry",
+"Name": "Docker registry",
+"NameFR": "Registre Docker",
+"Category": "orchestration",
+"Protocol": "docker-registry",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+5000
+],
+"UDP": null,
+"Aliases": [
+"registry:2",
+"distribution-registry"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Stores container images.",
+"FR": "Stocke des images de conteneurs."
+},
+"Why": {
+"EN": "Without a login set up, anyone who reaches it can read the images and replace them.",
+"FR": "Sans authentification configurée, quiconque l'atteint peut lire les images et les remplacer."
+},
+"Hint": {
+"EN": "Put TLS and a login in front of it.",
+"FR": "Mettre TLS et une authentification devant."
+},
+"Source": "https://distribution.github.io/distribution/about/deploying/"
+},
+{
+"ID": "solr",
+"Name": "Apache Solr",
+"NameFR": "Apache Solr",
+"Category": "database",
+"Protocol": "solr",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+8983
+],
+"UDP": null,
+"Aliases": [
+"apache-solr"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Search engine with a web administration.",
+"FR": "Moteur de recherche avec une administration web."
+},
+"Why": {
+"EN": "No login by default, and flaws of old versions let anyone run code on the server.",
+"FR": "Aucune authentification par défaut, et des failles d'anciennes versions permettaient d'exécuter du code sur le serveur."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://solr.apache.org/guide/solr/latest/deployment-guide/installing-solr.html"
+},
+{
+"ID": "pgbouncer",
+"Name": "PgBouncer",
+"NameFR": "PgBouncer",
+"Category": "database",
+"Protocol": "pgbouncer",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+6432
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Shares connections to PostgreSQL.",
+"FR": "Partage les connexions à PostgreSQL."
+},
+"Why": {
+"EN": "It stands in front of the databases: a weak password opens them.",
+"FR": "Il est placé devant les bases : un mot de passe faible les ouvre."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://www.pgbouncer.org/config.html"
+},
+{
+"ID": "redis-sentinel",
+"Name": "Redis Sentinel",
+"NameFR": "Redis Sentinel",
+"Category": "database",
+"Protocol": "redis-sentinel",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+26379
+],
+"UDP": null,
+"Aliases": [
+"sentinel-redis"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Watches Redis servers and chooses the new main one after a failure.",
+"FR": "Surveille des serveurs Redis et choisit le nouveau principal après une panne."
+},
+"Why": {
+"EN": "Without a password, whoever reaches it can move the application to another server.",
+"FR": "Sans mot de passe, quiconque l'atteint peut faire basculer l'application vers un autre serveur."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/"
+},
+{
+"ID": "ajp",
+"Name": "Tomcat AJP connector",
+"NameFR": "Connecteur AJP de Tomcat",
+"Category": "web",
+"Protocol": "ajp",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+8009
+],
+"UDP": null,
+"Aliases": [
+"ajp13"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Links a web server to Apache Tomcat.",
+"FR": "Relie un serveur web à Apache Tomcat."
+},
+"Why": {
+"EN": "Without a secret it trusts whoever talks to it; on old versions, left open, it let anyone read the application's files (CVE-2020-1938, Ghostcat).",
+"FR": "Sans secret, il fait confiance à qui lui parle ; sur d'anciennes versions, laissé ouvert, il laissait lire les fichiers de l'application (CVE-2020-1938, Ghostcat)."
+},
+"Hint": {
+"EN": "Turn it off when unused; else set a secret, and let only the web server in front of it through (127.0.0.1 when it is the same machine).",
+"FR": "Le couper s'il ne sert pas ; sinon, régler un secret et ne laisser passer que le serveur web placé devant (127.0.0.1 si c'est la même machine)."
+},
+"Source": "https://tomcat.apache.org/connectors-doc/reference/workers.html"
+},
+{
+"ID": "java-rmi",
+"Name": "Java RMI registry",
+"NameFR": "Registre Java RMI",
+"Category": "administration",
+"Protocol": "java-rmi",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+1099
+],
+"UDP": null,
+"Aliases": [
+"rmiregistry"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Lets Java programs call each other over the network, JMX administration included.",
+"FR": "Permet à des programmes Java de s'appeler par le réseau, administration JMX comprise."
+},
+"Why": {
+"EN": "A JMX administration left without a login lets anyone run code.",
+"FR": "Une administration JMX laissée sans authentification permet d'exécuter du code."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://docs.oracle.com/en/java/javase/17/docs/specs/man/rmiregistry.html"
+},
+{
+"ID": "zabbix-agent",
+"Name": "Zabbix agent",
+"NameFR": "Agent Zabbix",
+"Category": "monitoring",
+"Protocol": "zabbix-agent",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+10050
+],
+"UDP": null,
+"Aliases": [
+"zabbix_agentd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Answers the questions of a Zabbix server about the machine.",
+"FR": "Répond aux questions d'un serveur Zabbix sur la machine."
+},
+"Why": {
+"EN": "It describes the machine, and runs commands if that was allowed.",
+"FR": "Il décrit la machine, et exécute des commandes si on l'a permis."
+},
+"Hint": {
+"EN": "Allow only the Zabbix server, or the proxy that questions it.",
+"FR": "N'autoriser que le serveur Zabbix, ou le proxy qui l'interroge."
+},
+"Source": "https://www.zabbix.com/documentation/current/en/manual/installation/requirements"
+},
+{
+"ID": "zabbix-server",
+"Name": "Zabbix server",
+"NameFR": "Serveur Zabbix",
+"Category": "monitoring",
+"Protocol": "zabbix-server",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": [
+10051
+],
+"UDP": null,
+"Aliases": [
+"zabbix_server",
+"zabbix"
+],
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Receives the measures of the agents and proxies.",
+"FR": "Reçoit les mesures des agents et des proxys."
+},
+"Why": {
+"EN": "",
+"FR": ""
+},
+"Hint": {
+"EN": "Allow only the agents, the proxies and the machines that send to it, and turn on encryption (PSK or certificates).",
+"FR": "N'autoriser que les agents, les proxys et les machines qui lui envoient des mesures, et activer le chiffrement (PSK ou certificats)."
+},
+"Source": "https://www.zabbix.com/documentation/current/en/manual/installation/requirements"
+},
+{
+"ID": "wazuh",
+"Name": "Wazuh server",
+"NameFR": "Serveur Wazuh",
+"Category": "monitoring",
+"Protocol": "wazuh",
+"Exposure": "restricted",
+"Risk": "high",
+"Ports": [
+1514,
+1515,
+1517,
+55000
+],
+"UDP": null,
+"Aliases": [
+"wazuh-manager"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Security monitoring: agents (1517 since version 5; 1514, and 1515 to enrol, for 4.x agents) and the API (55000).",
+"FR": "Supervision de sécurité : agents (1517 depuis la version 5 ; 1514, et 1515 pour l'inscription, pour les agents 4.x) et l'API (55000)."
+},
+"Why": {
+"EN": "The API commands the monitoring of every machine.",
+"FR": "L'API commande la surveillance de toutes les machines."
+},
+"Hint": {
+"EN": "Allow the agents' ports from the agents only, 1516 between the nodes of a cluster, and keep 55000 private.",
+"FR": "N'autoriser les ports des agents que depuis les agents, 1516 entre les nœuds d'une grappe, et garder 55000 privé."
+},
+"Source": "https://documentation.wazuh.com/current/getting-started/architecture.html"
+},
+{
+"ID": "checkmk-agent",
+"Name": "Checkmk agent",
+"NameFR": "Agent Checkmk",
+"Category": "monitoring",
+"Protocol": "checkmk-agent",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+6556
+],
+"UDP": null,
+"Aliases": [
+"check_mk",
+"check-mk-agent"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Gives a Checkmk server the state of the machine.",
+"FR": "Donne à un serveur Checkmk l'état de la machine."
+},
+"Why": {
+"EN": "It describes the programs, disks and services of the machine.",
+"FR": "Il décrit les programmes, les disques et les services de la machine."
+},
+"Hint": {
+"EN": "Allow only the Checkmk server.",
+"FR": "N'autoriser que le serveur Checkmk."
+},
+"Source": "https://docs.checkmk.com/latest/en/ports.html"
+},
+{
+"ID": "nrpe",
+"Name": "Nagios NRPE",
+"NameFR": "Nagios NRPE",
+"Category": "monitoring",
+"Protocol": "nrpe",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+5666
+],
+"UDP": null,
+"Aliases": [
+"nagios-nrpe"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Runs a Nagios server's checks on the machine.",
+"FR": "Exécute sur la machine les contrôles d'un serveur Nagios."
+},
+"Why": {
+"EN": "It runs commands: its list of allowed addresses is its main protection.",
+"FR": "Il exécute des commandes : sa liste d'adresses autorisées est sa principale protection."
+},
+"Hint": {
+"EN": "Allow only the Nagios server (allowed_hosts and firewall).",
+"FR": "N'autoriser que le serveur Nagios (allowed_hosts et pare-feu)."
+},
+"Source": "https://github.com/NagiosEnterprises/nrpe"
+},
+{
+"ID": "netdata",
+"Name": "Netdata",
+"NameFR": "Netdata",
+"Category": "monitoring",
+"Protocol": "netdata",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+19999
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Real-time measures of a machine in the browser.",
+"FR": "Mesures en temps réel d'une machine dans le navigateur."
+},
+"Why": {
+"EN": "The local dashboard describes the machine to whoever reaches it.",
+"FR": "Le tableau de bord local décrit la machine à quiconque l'atteint."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://learn.netdata.cloud/docs/netdata-agent/configuration/securing-agents/web-server-reference"
+},
+{
+"ID": "loki",
+"Name": "Grafana Loki",
+"NameFR": "Grafana Loki",
+"Category": "monitoring",
+"Protocol": "loki",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+3100
+],
+"UDP": null,
+"Aliases": [
+"grafana-loki"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Stores the logs that Grafana shows.",
+"FR": "Stocke les journaux que Grafana affiche."
+},
+"Why": {
+"EN": "It has no login of its own: whoever reaches it can use it.",
+"FR": "Il n'a pas d'authentification propre : quiconque l'atteint peut s'en servir."
+},
+"Hint": {
+"EN": "Put an authenticating proxy in front of it.",
+"FR": "Mettre un proxy avec authentification devant."
+},
+"Source": "https://grafana.com/docs/loki/latest/operations/authentication/"
+},
+{
+"ID": "jaeger",
+"Name": "Jaeger",
+"NameFR": "Jaeger",
+"Category": "monitoring",
+"Protocol": "jaeger",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+16686
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Shows the path of requests through applications (it receives them on 4317 and 4318).",
+"FR": "Montre le parcours des requêtes dans les applications (il les reçoit sur 4317 et 4318)."
+},
+"Why": {
+"EN": "Traces often hold internal addresses and data of the users.",
+"FR": "Les traces contiennent souvent des adresses internes et des données d'utilisateurs."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://www.jaegertracing.io/docs/latest/getting-started/"
+},
+{
+"ID": "otlp",
+"Name": "OpenTelemetry (OTLP)",
+"NameFR": "OpenTelemetry (OTLP)",
+"Category": "monitoring",
+"Protocol": "otlp",
+"Exposure": "private",
+"Risk": "medium",
+"Ports": [
+4317,
+4318
+],
+"UDP": null,
+"Aliases": [
+"opentelemetry",
+"otel-collector"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Receives measures, logs and traces of applications: gRPC (4317) or HTTP (4318).",
+"FR": "Reçoit mesures, journaux et traces d'applications : gRPC (4317) ou HTTP (4318)."
+},
+"Why": {
+"EN": "Open, it lets anyone fill the monitoring with false data.",
+"FR": "Ouvert, il laisse n'importe qui remplir la supervision de fausses données."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://opentelemetry.io/docs/specs/otlp/"
+},
+{
+"ID": "splunk",
+"Name": "Splunk",
+"NameFR": "Splunk",
+"Category": "monitoring",
+"Protocol": "splunk",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+8089,
+9997
+],
+"UDP": null,
+"Aliases": [
+"splunkd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Collects and searches logs: web pages (8000), administration (8089) and reception from forwarders (9997).",
+"FR": "Collecte et recherche des journaux : pages web (8000), administration (8089) et réception des transmetteurs (9997)."
+},
+"Why": {
+"EN": "8089 administers the server that holds everyone's logs.",
+"FR": "8089 administre le serveur qui détient les journaux de tous."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://splunk.github.io/docker-splunk/ADVANCED.html"
+},
+{
+"ID": "home-assistant",
+"Name": "Home Assistant",
+"NameFR": "Home Assistant",
+"Category": "iot",
+"Protocol": "home-assistant",
+"Exposure": "restricted",
+"Risk": "high",
+"Ports": [
+8123
+],
+"UDP": null,
+"Aliases": [
+"homeassistant",
+"hass",
+"hassio"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Home automation: lights, heating, locks, cameras.",
+"FR": "Domotique : lumières, chauffage, serrures, caméras."
+},
+"Why": {
+"EN": "It commands the house, and speaks plain HTTP unless TLS is set up.",
+"FR": "Il commande la maison, et parle en HTTP simple tant que TLS n'est pas configuré."
+},
+"Hint": {
+"EN": "Reach it through a VPN, or an HTTPS proxy with two-factor login.",
+"FR": "Y accéder par un VPN, ou par un proxy HTTPS avec double authentification."
+},
+"Source": "https://www.home-assistant.io/integrations/http/"
+},
+{
+"ID": "jellyfin",
+"Name": "Jellyfin",
+"NameFR": "Jellyfin",
+"Category": "web",
+"Protocol": "jellyfin",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": [
+8096,
+8920
+],
+"UDP": [
+7359
+],
+"Aliases": [
+"jellyfin-server"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Media server: 8096 in HTTP, 8920 in HTTPS; 7359/udp finds it on the local network.",
+"FR": "Serveur multimédia : 8096 en HTTP, 8920 en HTTPS ; 7359/udp le trouve sur le réseau local."
+},
+"Why": {
+"EN": "On 8096 the passwords travel in clear text.",
+"FR": "Sur 8096, les mots de passe circulent en clair."
+},
+"Hint": {
+"EN": "From outside, go through an HTTPS proxy or a VPN, and keep it up to date.",
+"FR": "De l'extérieur, passer par un proxy HTTPS ou un VPN, et le garder à jour."
+},
+"Source": "https://jellyfin.org/docs/general/post-install/networking/"
+},
+{
+"ID": "node-red",
+"Name": "Node-RED",
+"NameFR": "Node-RED",
+"Category": "iot",
+"Protocol": "node-red",
+"Exposure": "private",
+"Risk": "critical",
+"Ports": [
+1880
+],
+"UDP": null,
+"Aliases": [
+"nodered"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Builds automations by linking blocks in the browser.",
+"FR": "Construit des automatismes en reliant des blocs dans le navigateur."
+},
+"Why": {
+"EN": "The editor has no login by default, and its flows run code on the machine.",
+"FR": "L'éditeur n'a pas d'authentification par défaut, et ses flux exécutent du code sur la machine."
+},
+"Hint": {
+"EN": "Set adminAuth in settings.js, and keep it off the internet.",
+"FR": "Régler adminAuth dans settings.js, et ne pas l'exposer sur Internet."
+},
+"Source": "https://nodered.org/docs/user-guide/runtime/securing-node-red"
+},
+{
+"ID": "coap",
+"Name": "CoAP",
+"NameFR": "CoAP",
+"Category": "iot",
+"Protocol": "coap",
+"Exposure": "private",
+"Risk": "high",
+"Ports": null,
+"UDP": [
+5683,
+5684
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Protocol of small connected devices (5684 inside DTLS).",
+"FR": "Protocole de petits objets connectés (5684 dans DTLS)."
+},
+"Why": {
+"EN": "Without DTLS or OSCORE it has neither login nor encryption, and serves amplification attacks.",
+"FR": "Sans DTLS ni OSCORE, il n'a ni authentification ni chiffrement, et sert à des attaques par amplification."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7252"
+},
+{
+"ID": "frigate",
+"Name": "Frigate",
+"NameFR": "Frigate",
+"Category": "iot",
+"Protocol": "frigate",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+8971
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Records and analyses surveillance cameras; 8971 is the port with a login.",
+"FR": "Enregistre et analyse des caméras de surveillance ; 8971 est le port avec authentification."
+},
+"Why": {
+"EN": "Its port 5000 has no login and is for the inside only; 8554 and 8555 carry the video.",
+"FR": "Son port 5000 est sans authentification et réservé à l'interne ; 8554 et 8555 transportent la vidéo."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://docs.frigate.video/configuration/authentication/"
+},
+{
+"ID": "immich",
+"Name": "Immich",
+"NameFR": "Immich",
+"Category": "web",
+"Protocol": "immich",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": [
+2283
+],
+"UDP": null,
+"Aliases": [
+"immich-server"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Self-hosted photo library.",
+"FR": "Photothèque auto-hébergée."
+},
+"Why": {
+"EN": "It holds personal photos, and speaks plain HTTP.",
+"FR": "Il contient des photos personnelles, et parle en HTTP simple."
+},
+"Hint": {
+"EN": "From outside, an HTTPS proxy or a VPN.",
+"FR": "De l'extérieur, un proxy HTTPS ou un VPN."
+},
+"Source": "https://docs.immich.app/administration/reverse-proxy/"
+},
+{
+"ID": "transmission-rpc",
+"Name": "Transmission (BitTorrent client)",
+"NameFR": "Transmission (client BitTorrent)",
+"Category": "file-transfer",
+"Protocol": "transmission-rpc",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+9091
+],
+"UDP": null,
+"Aliases": [
+"transmission-daemon",
+"transmission-web"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Remote control of the Transmission download client.",
+"FR": "Commande à distance du client de téléchargement Transmission."
+},
+"Why": {
+"EN": "Whoever controls it chooses what is downloaded, and where it is written.",
+"FR": "Quiconque le commande choisit ce qui est téléchargé, et où c'est écrit."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://github.com/transmission/transmission/blob/main/docs/Editing-Configuration-Files.md"
+},
+{
+"ID": "deluge",
+"Name": "Deluge",
+"NameFR": "Deluge",
+"Category": "file-transfer",
+"Protocol": "deluge",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+8112,
+58846
+],
+"UDP": null,
+"Aliases": [
+"deluged",
+"deluge-web"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Download client: web interface (8112) and daemon (58846).",
+"FR": "Client de téléchargement : interface web (8112) et démon (58846)."
+},
+"Why": {
+"EN": "The web interface comes with a well-known default password.",
+"FR": "L'interface web est livrée avec un mot de passe par défaut connu."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://docs.linuxserver.io/images/docker-deluge/"
+},
+{
+"ID": "radarr",
+"Name": "Radarr",
+"NameFR": "Radarr",
+"Category": "web",
+"Protocol": "radarr",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+7878
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Manages a film library.",
+"FR": "Gère une bibliothèque de films."
+},
+"Why": {
+"EN": "It holds the keys of the download clients.",
+"FR": "Il détient les clés des clients de téléchargement."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://docs.linuxserver.io/images/docker-radarr/"
+},
+{
+"ID": "sonarr",
+"Name": "Sonarr",
+"NameFR": "Sonarr",
+"Category": "web",
+"Protocol": "sonarr",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+8989
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Manages a library of series.",
+"FR": "Gère une bibliothèque de séries."
+},
+"Why": {
+"EN": "It holds the keys of the download clients.",
+"FR": "Il détient les clés des clients de téléchargement."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://docs.linuxserver.io/images/docker-sonarr/"
+},
+{
+"ID": "prowlarr",
+"Name": "Prowlarr",
+"NameFR": "Prowlarr",
+"Category": "web",
+"Protocol": "prowlarr",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+9696
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Manages the indexers used by Radarr and Sonarr.",
+"FR": "Gère les indexeurs utilisés par Radarr et Sonarr."
+},
+"Why": {
+"EN": "It holds the accounts of the indexers.",
+"FR": "Il détient les comptes des indexeurs."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://docs.linuxserver.io/images/docker-prowlarr/"
+},
+{
+"ID": "overseerr",
+"Name": "Overseerr / Jellyseerr",
+"NameFR": "Overseerr / Jellyseerr",
+"Category": "web",
+"Protocol": "overseerr",
+"Exposure": "restricted",
+"Risk": "medium",
+"Ports": [
+5055
+],
+"UDP": null,
+"Aliases": [
+"jellyseerr",
+"seerr"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Page where a family asks for films and series.",
+"FR": "Page où une famille demande des films et des séries."
+},
+"Why": {
+"EN": "It speaks plain HTTP.",
+"FR": "Il parle en HTTP simple."
+},
+"Hint": {
+"EN": "From outside, an HTTPS proxy or a VPN.",
+"FR": "De l'extérieur, un proxy HTTPS ou un VPN."
+},
+"Source": "https://docs.seerr.dev/getting-started/docker"
+},
+{
+"ID": "bittorrent",
+"Name": "BitTorrent",
+"NameFR": "BitTorrent",
+"Category": "file-transfer",
+"Protocol": "bittorrent",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+6881
+],
+"UDP": [
+6881
+],
+"Aliases": [
+"torrent-client"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Exchanges of a download client; it takes the first free port from 6881 to 6889, or any other.",
+"FR": "Échanges d'un client de téléchargement ; il prend le premier port libre de 6881 à 6889, ou un autre."
+},
+"Why": {
+"EN": "Opening it only helps other clients to connect.",
+"FR": "L'ouvrir aide seulement les autres clients à se connecter."
+},
+"Hint": {
+"EN": "Do not open the client's web interface with it.",
+"FR": "Ne pas ouvrir avec lui l'interface web du client."
+},
+"Source": "https://www.bittorrent.org/beps/bep_0003.html"
+},
+{
+"ID": "qdrant",
+"Name": "Qdrant",
+"NameFR": "Qdrant",
+"Category": "database",
+"Protocol": "qdrant",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+6333,
+6334,
+6335
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Vector database used by AI applications: HTTP (6333), gRPC (6334), and 6335 between the nodes of a cluster.",
+"FR": "Base de données vectorielle d'applications d'IA : HTTP (6333), gRPC (6334), et 6335 entre les nœuds d'une grappe."
+},
+"Why": {
+"EN": "It has no login by default: anyone can read and erase the collections.",
+"FR": "Aucune authentification par défaut : n'importe qui peut lire et effacer les collections."
+},
+"Hint": {
+"EN": "Set an API key and TLS, and keep it private.",
+"FR": "Régler une clé d'API et TLS, et le garder privé."
+},
+"Source": "https://qdrant.tech/documentation/guides/security/"
+},
+{
+"ID": "milvus",
+"Name": "Milvus",
+"NameFR": "Milvus",
+"Category": "database",
+"Protocol": "milvus",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+19530
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Vector database used by AI applications.",
+"FR": "Base de données vectorielle d'applications d'IA."
+},
+"Why": {
+"EN": "Its login is off by default.",
+"FR": "Son authentification est désactivée par défaut."
+},
+"Hint": {
+"EN": "Turn on authorizationEnabled, change the root account's default password, and keep it private, as well as 9091 (management).",
+"FR": "Activer authorizationEnabled, changer le mot de passe par défaut du compte root, et le garder privé, comme 9091 (gestion)."
+},
+"Source": "https://milvus.io/docs/authenticate.md"
+},
+{
+"ID": "gradio",
+"Name": "Gradio (Stable Diffusion WebUI)",
+"NameFR": "Gradio (Stable Diffusion WebUI)",
+"Category": "ai",
+"Protocol": "gradio",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+7860
+],
+"UDP": null,
+"Aliases": [
+"stable-diffusion-webui",
+"automatic1111"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web page of an AI model made with Gradio.",
+"FR": "Page web d'un modèle d'IA faite avec Gradio."
+},
+"Why": {
+"EN": "Without a login, anyone uses the machine's graphics card, and sometimes reads its files.",
+"FR": "Sans authentification, n'importe qui utilise la carte graphique de la machine, et lit parfois ses fichiers."
+},
+"Hint": {
+"EN": "Keep it on the local network or behind a VPN.",
+"FR": "À garder sur le réseau local ou derrière un VPN."
+},
+"Source": "https://www.gradio.app/docs/gradio/blocks"
+},
+{
+"ID": "lm-studio",
+"Name": "LM Studio server",
+"NameFR": "Serveur LM Studio",
+"Category": "ai",
+"Protocol": "lm-studio",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+1234
+],
+"UDP": null,
+"Aliases": [
+"lmstudio"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Runs language models on a personal computer and answers over HTTP.",
+"FR": "Fait tourner des modèles de langage sur un ordinateur personnel et répond en HTTP."
+},
+"Why": {
+"EN": "Open to the network, anyone can use the models and the machine.",
+"FR": "Ouvert au réseau, n'importe qui peut utiliser les modèles et la machine."
+},
+"Hint": {
+"EN": "Keep it on localhost.",
+"FR": "À garder sur localhost."
+},
+"Source": "https://lmstudio.ai/docs/developer/openai-compat"
+},
+{
+"ID": "xmpp",
+"Name": "XMPP",
+"NameFR": "XMPP",
+"Category": "messaging",
+"Protocol": "xmpp",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+5222,
+5269
+],
+"UDP": null,
+"Aliases": [
+"jabber",
+"ejabberd",
+"prosody"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Instant messaging: clients (5222) and other servers (5269).",
+"FR": "Messagerie instantanée : clients (5222) et autres serveurs (5269)."
+},
+"Why": {
+"EN": "A messaging server has to be reachable.",
+"FR": "Un serveur de messagerie doit être joignable."
+},
+"Hint": {
+"EN": "Require TLS, and close account creation to strangers.",
+"FR": "Exiger TLS, et fermer la création de comptes aux inconnus."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc6120"
+},
+{
+"ID": "irc",
+"Name": "IRC",
+"NameFR": "IRC",
+"Category": "messaging",
+"Protocol": "irc",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+6667,
+6697
+],
+"UDP": null,
+"Aliases": [
+"ircd"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Chat rooms: 6667 in clear text, 6697 inside TLS.",
+"FR": "Salons de discussion : 6667 en clair, 6697 dans TLS."
+},
+"Why": {
+"EN": "Passwords sent to 6667 travel in clear text.",
+"FR": "Les mots de passe envoyés sur 6667 circulent en clair."
+},
+"Hint": {
+"EN": "Prefer 6697.",
+"FR": "Préférer 6697."
+},
+"Source": "https://www.rfc-editor.org/rfc/rfc7194"
+},
+{
+"ID": "matrix-federation",
+"Name": "Matrix server (federation)",
+"NameFR": "Serveur Matrix (fédération)",
+"Category": "messaging",
+"Protocol": "matrix-federation",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+8448
+],
+"UDP": null,
+"Aliases": [
+"matrix-synapse"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Matrix messaging servers talk to each other through it.",
+"FR": "Les serveurs de messagerie Matrix s'y parlent entre eux."
+},
+"Why": {
+"EN": "Needed only to talk with other servers.",
+"FR": "Utile seulement pour échanger avec d'autres serveurs."
+},
+"Hint": {
+"EN": "Close account creation to strangers.",
+"FR": "Fermer la création de comptes aux inconnus."
+},
+"Source": "https://spec.matrix.org/latest/server-server-api/"
+},
+{
+"ID": "source-engine",
+"Name": "Source engine server (CS2, Garry's Mod)",
+"NameFR": "Serveur Source (CS2, Garry's Mod)",
+"Category": "game",
+"Protocol": "source-engine",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+27015
+],
+"Aliases": [
+"srcds"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Game server of the Source engine.",
+"FR": "Serveur de jeu du moteur Source."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Open 27015/udp only: 27015/tcp is its remote console.",
+"FR": "N'ouvrir que 27015/udp : 27015/tcp est sa console distante."
+},
+"Source": "https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB"
+},
+{
+"ID": "source-rcon",
+"Name": "Source RCON",
+"NameFR": "RCON Source",
+"Category": "game",
+"Protocol": "source-rcon",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+27015
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": true,
+"HTTP": false,
+"What": {
+"EN": "Remote console of a Source game server.",
+"FR": "Console distante d'un serveur de jeu Source."
+},
+"Why": {
+"EN": "Its password travels in clear text, and whoever has it commands the server.",
+"FR": "Son mot de passe circule en clair, et qui le possède commande le serveur."
+},
+"Hint": {
+"EN": "Keep it to the administrator, and set no rcon_password when it is not used.",
+"FR": "La réserver à l'administrateur, et ne pas régler de rcon_password si elle ne sert pas."
+},
+"Source": "https://developer.valvesoftware.com/wiki/Source_RCON_Protocol"
+},
+{
+"ID": "minecraft-bedrock",
+"Name": "Minecraft Bedrock server",
+"NameFR": "Serveur Minecraft Bedrock",
+"Category": "game",
+"Protocol": "minecraft-bedrock",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+19132,
+19133
+],
+"Aliases": [
+"bedrock-server"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Minecraft server for phones, consoles and Windows (19133 in IPv6).",
+"FR": "Serveur Minecraft pour téléphones, consoles et Windows (19133 en IPv6)."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Use the allow list on a private server.",
+"FR": "Utiliser la liste d'autorisation sur un serveur privé."
+},
+"Source": "https://learn.microsoft.com/en-us/minecraft/creator/documents/bedrockserver/server-properties?view=minecraft-bedrock-stable"
+},
+{
+"ID": "fivem",
+"Name": "FiveM server",
+"NameFR": "Serveur FiveM",
+"Category": "game",
+"Protocol": "fivem",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+30120
+],
+"UDP": [
+30120
+],
+"Aliases": [
+"fxserver",
+"cfx-server"
+],
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Game server for GTA V with mods.",
+"FR": "Serveur de jeu pour GTA V avec mods."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Keep txAdmin (40120) to the administrator.",
+"FR": "Réserver txAdmin (40120) à l'administrateur."
+},
+"Source": "https://docs.fivem.net/docs/server-manual/setting-up-a-server-vanilla/"
+},
+{
+"ID": "txadmin",
+"Name": "txAdmin",
+"NameFR": "txAdmin",
+"Category": "administration",
+"Protocol": "txadmin",
+"Exposure": "private",
+"Risk": "high",
+"Ports": [
+40120
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": true,
+"What": {
+"EN": "Web administration of a FiveM or RedM server.",
+"FR": "Administration web d'un serveur FiveM ou RedM."
+},
+"Why": {
+"EN": "It starts and stops the server and edits its files.",
+"FR": "Elle démarre et arrête le serveur et modifie ses fichiers."
+},
+"Hint": {
+"EN": "Allow only the machines that need it at the firewall.",
+"FR": "N'autoriser au pare-feu que les machines qui en ont besoin."
+},
+"Source": "https://github.com/citizenfx/txAdmin/blob/master/docs/env-config.md"
+},
+{
+"ID": "valheim",
+"Name": "Valheim server",
+"NameFR": "Serveur Valheim",
+"Category": "game",
+"Protocol": "valheim",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+2456,
+2457
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Valheim game server.",
+"FR": "Serveur du jeu Valheim."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Set a server password.",
+"FR": "Régler un mot de passe de serveur."
+},
+"Source": "https://github.com/lloesche/valheim-server-docker"
+},
+{
+"ID": "palworld",
+"Name": "Palworld server",
+"NameFR": "Serveur Palworld",
+"Category": "game",
+"Protocol": "palworld",
+"Exposure": "public",
+"Risk": "info",
+"Ports": null,
+"UDP": [
+8211
+],
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Palworld game server.",
+"FR": "Serveur du jeu Palworld."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Keep its RCON and REST API private.",
+"FR": "Garder son RCON et son API REST privés."
+},
+"Source": "https://docs.palworldgame.com/settings-and-operation/arguments/"
+},
+{
+"ID": "terraria",
+"Name": "Terraria server",
+"NameFR": "Serveur Terraria",
+"Category": "game",
+"Protocol": "terraria",
+"Exposure": "public",
+"Risk": "info",
+"Ports": [
+7777
+],
+"UDP": null,
+"Aliases": null,
+"Products": null,
+"Banners": null,
+"Insecure": false,
+"HTTP": false,
+"What": {
+"EN": "Terraria game server.",
+"FR": "Serveur du jeu Terraria."
+},
+"Why": {
+"EN": "Meant to be reached by the players.",
+"FR": "Fait pour être joint par les joueurs."
+},
+"Hint": {
+"EN": "Set a server password.",
+"FR": "Régler un mot de passe de serveur."
+},
+"Source": "https://terraria.wiki.gg/wiki/Server"
+}
+]

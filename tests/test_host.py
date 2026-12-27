@@ -262,7 +262,7 @@ def test_what_is_understood(q, rest, want):
     assert rules(q) == (rest, want)
 
 
-@pytest.mark.parametrize("q", ["ufw allow outbound mysql only to 2001:db8::1", "firewalld block port 3306 in the trusted zone", "ufw default incoming is allow, restrict mysql to 10.0.0.0/8", "ouvre le port de jellyfin et ssh avec ufw",
+@pytest.mark.parametrize("q", ["ufw allow outbound mysql only to 2001:db8::1", "firewalld block port 3306 in the trusted zone", "ufw default incoming is allow, restrict mysql to 10.0.0.0/8", "ouvre le port de zorglub et ssh avec ufw",
                                "open port 22 for 2 hours with ufw", "ouvre les ports 8000 à 8100", "limite ssh à mon ip", "ne bloque pas ssh avec ufw", "autorise ssh depuis 10.0.0.5 et https avec ufw", "ouvre le 443 sur eth0 avec nftables",
                                "ufw ouvre ssh mais ferme ssh", "autorise ssh sauf depuis la chine avec ufw", "autorise ssh uniquement depuis mon bureau avec ufw"])
 def test_a_word_not_understood_gives_no_command(q):
