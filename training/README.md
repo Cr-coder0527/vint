@@ -59,7 +59,7 @@ what replaces them:
   `training/human/check_phrases.py` and assembled by
   `training/gen_sft_ports.py --out data/sft_ports.jsonl`;
 - knowledge answers: the answers people write in
-  [vint-data](https://github.com/NycolazSec/vint-data);
+  [`qa/`](../qa/);
 - the reasoning lines of knowledge answers:
   `training/human/knowledge_reasoning.yaml`, read by `training/build_sft.py`.
 

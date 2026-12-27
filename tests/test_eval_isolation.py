@@ -2,7 +2,7 @@
 
 - no training script reads the eval/ folder;
 - no question of eval/ is in a training input that is a list of examples (data/*.jsonl,
-  data-clean, data-domain, vint-data seeds);
+  data-clean, data-domain, the qa/ and vint-data seeds);
 - with VINT_FULL_ISOLATION=1, the long questions are also searched in the text corpora
   (corpus-clean/, corpus-domain/: several GB, so not on every run).
 """
@@ -44,7 +44,7 @@ def _questions(model_only=True):
 
 
 def _example_files():
-    pats = ["data/*.jsonl", "data-clean/*.jsonl", "data-domain/*.jsonl", "vint-data/**/*.jsonl", "vint-data/**/*.json",
+    pats = ["data/*.jsonl", "data-clean/*.jsonl", "data-domain/*.jsonl", "vint-data/**/*.jsonl", "vint-data/**/*.json", "qa/**/*.jsonl", "qa/**/*.json",
             "training/*.jsonl"]
     files = []
     for p in pats:

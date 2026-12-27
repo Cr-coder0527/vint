@@ -20,7 +20,7 @@ A small language model trained from scratch, that checks what it says<br>against
 > training scripts and its evaluations. No version of Vint is released: it
 > will be once it has been retrained on text written by people
 > ([REBUILD.md](REBUILD.md)). You can help by answering a networking question
-> in your own words in [vint-data](https://github.com/NycolazSec/vint-data).
+> in your own words in [qa/](qa/).
 
 ## What it is
 
@@ -218,7 +218,7 @@ tcpcat's verdicts; without Vint, nothing changes. See
   (300 network questions).
 - Training data you contribute must be written by you, without an AI tool or
   machine translation: answers go to
-  [vint-data](https://github.com/NycolazSec/vint-data), under CC BY 4.0.
+  [qa/](qa/), under CC BY 4.0.
 
 ## The name
 

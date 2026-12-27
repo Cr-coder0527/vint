@@ -47,7 +47,7 @@ MESSY = 5  # messier copies of each knowledge question
 # training/human/knowledge_reasoning.yaml: keys fr and en, each with restate,
 # goal and check. A {q} in restate copies the question's topic into what the
 # model learns: use it only when the topics were written by people (the
-# vint-data questions were drafted with an AI). The lines that were here were
+# questions of qa/ were drafted with an AI). The lines that were here were
 # written with an AI assistant and were removed from the repository.
 KNOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "human", "knowledge_reasoning.yaml")
 
