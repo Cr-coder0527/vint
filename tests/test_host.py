@@ -503,3 +503,48 @@ def test_closing_ssh_itself_is_said_first():
     assert ask("block ssh with ufw", lang="en").text.startswith("**Before you run this: it closes SSH (22).**")
     for q in ("autorise ssh seulement depuis 192.0.2.10 avec ufw", "ferme le port 3306 avec ufw"):  # a way in is left, or it is another door
         assert not ask(q).data["careful"]
+
+
+# ---------------------------------------------------------------- what a second reader found (2026-12-27)
+@pytest.mark.parametrize("q, rules, warned", [
+    ("Allow HTTPS. UFW is enabled, deny SSH.", ["sudo ufw allow 443/tcp", "sudo ufw deny 22/tcp"], True), ("ufw est actif, bloque le port 3306", ["sudo ufw deny 3306/tcp"], False),
+    ("ufw is active, default deny incoming, allow 443 and 22", ["sudo ufw allow 443/tcp", "sudo ufw allow 22/tcp"], False),
+    ("ufw est actif avec une politique de refus par défaut, ouvre 80", ["sudo ufw allow 80/tcp"], False),
+    ("allow 22/udp and deny 22/tcp with ufw", ["sudo ufw allow 22/udp", "sudo ufw deny 22/tcp"], True), ("deny 22/udp with ufw", ["sudo ufw deny 22/udp"], False)])
+def test_an_order_after_the_state_is_obeyed_and_ssh_is_tcp(q, rules, warned):
+    text = ask(q, lang="en").text
+    assert [x for x in text.split("\n") if re.match(r"sudo ufw (?:allow|deny)", x)] == rules
+    assert ("closes SSH" in text.split("```")[0] or "ferme" in text.split("```")[0]) is warned
+
+
+@pytest.mark.parametrize("q, place", [
+    ("Can I leave Redis open from anywhere instead of behind a VPN?", "internet"), ("je peux laisser redis ouvert sur internet au lieu de passer par un VPN ?", "internet"),
+    ("Can I put Redis behind a VPN instead of leaving it open to the internet?", "vpn"), ("Redis derrière un VPN plutôt que d'être ouvert sur Internet, c'est bien ?", "vpn")])
+def test_what_is_set_aside_is_not_where_it_is(q, place):
+    assert subject.read(q, []).place == place
+
+
+@pytest.mark.parametrize("q", ["Can I leave SSH open to the internet with keys only if my private key was stolen?", "je peux laisser ssh ouvert sur internet avec clé si ma clé privée a fuité ?"])
+def test_a_key_that_others_hold_protects_nothing(q):
+    text = ask(q, lang="en").text
+    assert subject.read(q, []).taken == "key" and not re.match(r"\W*(?:yes|oui)\b", text, re.I) and "authorized_keys" in text
+
+
+def test_a_lost_password_is_not_a_stolen_one():
+    assert not subject.read("j'ai perdu le mot de passe de mon grafana ouvert sur internet, c'est grave ?", []).taken
+    assert subject.read("mon mot de passe mysql a fuité, je laisse le port ouvert ?", []).taken == "password"
+
+
+@pytest.mark.parametrize("q, first, put, old", [
+    ("je veux passer ssh du 2228 au 22", "sudo ufw allow 22/tcp", "Port 22", "l'ancien port (2228)"), ("je veux passer ssh du 22 au 2228", "sudo ufw allow 2228/tcp", "Port 2228", "l'ancien port (22)"),
+    ("ssh écoute sur 2228, je veux changer le port pour 2230", "sudo ufw allow 2230/tcp", "Port 2230", "l'ancien port (2228)"),
+    ("Je veux passer SSH du 22 au 2228 uniquement depuis 192.0.2.1", "sudo ufw allow from 192.0.2.1 to any port 2228 proto tcp", "Port 2228", "l'ancien port (22)")])
+def test_ssh_moves_from_where_it_is_to_where_it_is_wanted(q, first, put, old):
+    text = ask(q).text
+    assert first in text and f"\n{put}\n" in text and old in text and text.index(first) < text.index(put) < text.index(old)
+
+
+@pytest.mark.parametrize("q", ["je veux passer ssh du 22 au 2228 sauf pour 192.0.2.9", "je veux passer ssh du 22 au 2228 seulement depuis mon adresse"])
+def test_no_command_opens_the_port_when_the_limit_is_not_read(q):
+    r = ask(q)
+    assert r is None or "ufw allow 2228/tcp" not in r.text

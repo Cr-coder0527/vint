@@ -128,7 +128,10 @@ def lines(subject, question, lang):
         if place:
             st = of(e, place, subject.guards, subject.weak)
             said = f"{head}**{OPENING[(st, way)][k]}** : " if fr else f"{head}**{OPENING[(st, way)][k]}**: "
-            out.append((said + _state(st, name, place, e, subject.guards, fr, subject.weak), "INFERRED", e["ID"]))
+            state = _state(st, name, place, e, subject.guards, fr, subject.weak)
+            if subject.taken:  # the risk of the card is that of a service nobody holds the key of
+                state = re.sub(r" \((?:risque \w+|\w+ risk)\)", "", state)
+            out.append((said + state, "INFERRED", e["ID"]))
         else:  # nobody said from where: the answer depends on it, so both are given
             net, lan = of(e, "internet", subject.guards, subject.weak), of(e, "lan", subject.guards)
             said = "**Ça dépend d'où il est joignable.**" if fr else "**It depends on where it can be reached from.**"
@@ -139,6 +142,12 @@ def lines(subject, question, lang):
             risk = RISK[e["Risk"]][k]
             both = (f"- Depuis Internet : {net_fr} (risque {risk}).\n- Sur ton réseau local : {lan_fr}." if fr else f"- From the internet: {net_en} ({risk} risk).\n- On your local network: {lan_en}.")
             out.append((f"{head}{said}\n{both}", "INFERRED", e["ID"]))
+        if subject.taken == "key" and e.get("Protocol") == "ssh":
+            out.append((("**D'abord la clé** : qui l'a entre avec, et rien d'autre ne l'arrête. Retire-la de `~/.ssh/authorized_keys` sur chaque serveur, crées-en une autre (`ssh-keygen -t ed25519`), puis regarde les connexions passées (`last`)." if fr else
+                         "**The key first**: whoever holds it gets in with it, and nothing else stops them. Remove it from `~/.ssh/authorized_keys` on every server, make another one (`ssh-keygen -t ed25519`), then look at past logins (`last`)."), "INFERRED", e["ID"]))
+        elif subject.taken == "password":
+            out.append((("**D'abord le mot de passe** : change-le maintenant, partout où il sert, puis regarde les connexions passées." if fr else
+                         "**The password first**: change it now, everywhere it is used, then look at past logins."), "INFERRED", e["ID"]))
         if "key" in subject.lost and e.get("Protocol") == "ssh":
             out.append((("Sans les clés, il ne reste que le mot de passe, la protection la plus faible des deux. Pour voir ce que le serveur accepte : `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`." if fr else
                          "Without the keys, only the password is left, the weaker of the two. To see what the server accepts: `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`."), "INFERRED", e["ID"]))

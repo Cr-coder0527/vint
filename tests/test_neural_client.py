@@ -161,3 +161,29 @@ def test_a_bench_that_holds_the_memory_is_asked_to_give_it_back(monkeypatch, tmp
     with pytest.raises(EngineError) as e:
         c.start()
     assert e.value.code == "memory" and not c.running
+
+
+def test_the_time_limit_holds_while_the_model_loads_and_the_next_question_gets_it():
+    c = make("slow")
+    t = time.time()
+    text, numbers = ask(c, "hello", max_seconds=0.3)
+    assert text == "" and numbers["finish"] == client.LATE["finish"] and time.time() - t < 1.0
+    assert c.running  # it goes on loading
+    pid = c.proc.pid
+    assert ask(c, "hello", max_seconds=5)[0] == "w0 w1 w2 " and c.proc.pid == pid
+    c.stop()
+
+
+def test_stop_is_heard_while_the_model_loads():
+    c, t = make("slow", idle=0.2), time.time()
+
+    def stop(x):
+        if time.time() - t > 0.2:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        ask(c, "hello", on_text=stop)
+    end = time.time() + 5
+    while c.running and time.time() < end:
+        time.sleep(0.05)
+    assert not c.running  # and its memory comes back

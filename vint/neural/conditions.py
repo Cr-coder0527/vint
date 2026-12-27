@@ -9,20 +9,35 @@ import re
 
 from vint.family import fold
 
+REACH = r"(?:connect\w*|acced\w*|acces|voi(?:r|t|e|ent)|atteindre|joindre|reach\w*|access\w*|see(?:ing)?)\b"
+NOBODY = r"(?<!une )(?<!chaque )(?<!toute )(?:personne|nobody|no one)(?: d'autre| else)?\b"
+OTHERS = r"(?:les autres|quelqu'un|quiconque|tout le monde|others?|any(?:one|body)|every(?:one|body)|people)(?: d'autre| else)?\b"
+WISH = r"(?:pour que|de sorte que|so that|so|(?:veux|voudrais|faut) que|want|make sure|assure-toi que)"
 HERE = (r"\b(?:uniquement|seulement|juste|que|exclusivement|only|just|strictly) (?:(?:en|on|from|sur|depuis|a|to|for|pour) )?(?:local\b|localhost|127\.0\.0\.1|(?:ce|cette|mon|ma|this|my|the same|la meme) (?:propre |own )?(?:pc|machine|poste|ordi\w*|mac|laptop|computer|host))"
         r"|\b(?:en local|local|localhost|sur (?:ma machine|mon pc|ce pc)|on (?:my|this) (?:machine|laptop|pc|computer)) (?:seulement|uniquement|only)\b"
-        r"|\b(?:les autres|personne|nobody|no one|others?|anyone)\b[^.?!]{0,50}\b(?:pas|puisse\w*|peut|peuvent|can(?:not|'t)?|shouldn't|must not|else)\b[^.?!]{0,30}\b(?:connect\w*|acced\w*|acces|voir|atteindre|joindre|reach\w*|access|see)\b")
+        # nobody else, as a wish: "personne ne peut se connecter" alone is a complaint, and asks for the opposite
+        r"|\b" + NOBODY + r"[^.?!]{0,15}\b(?:puisse|doi(?:t|ve)|should|must|may|to)\b[^.?!]{0,20}\b" + REACH +
+        r"|\b" + OTHERS + r"[^.?!]{0,15}\b(?:puissent pas|puisse pas|doi(?:t|vent) pas|shouldn't|mustn't|(?:should|must|may) not)\b[^.?!]{0,20}\b" + REACH +
+        r"|\b" + WISH + r"\b[^.?!]{0,12}\b" + NOBODY + r"[^.?!]{0,40}\b" + REACH +
+        r"|\b" + WISH + r"\b[^.?!]{0,12}\b" + OTHERS + r"[^.?!]{0,15}\b(?:pas|not|cannot|can't|won't)\b[^.?!]{0,20}\b" + REACH +
+        r"|\b(?:sans que|pas que|eviter que|empecher(?: que?)?|without|don't want|do not want|not want|prevent\w*|stop\w*)\b[^.?!]{0,12}\b" + OTHERS + r"[^.?!]{0,40}\b" + REACH)
 LOOPBACK = r"(?:127\.0\.0\.1|localhost|\[?::1\]?)"
-PUBLISH = r"(?:(?<![\w-])-p|--publish)[ =][\"']?"
+PUBLISH = r"(?:(?:(?<![\w-])-p|--publish)[ =]?[\"']?|^[ \t]*-[ \t]+[\"']?(?=(?:[\d.]+:|\[[\da-f:]*\]:)?\d{2,5}:\d{2,5}(?:/\w+)?[\"']?[ \t]*(?:#.*)?$))"  # an option, or a line of a compose file
+# one published port: (address or nothing, port of the machine, port of the container)
+MAPPING = re.compile(PUBLISH + r"(?:([\d.]{7,15}|\[[\da-f:]*\]|localhost|\*):)?(\d{2,5}):(\d{2,5})\b", re.M)
 OPEN_TO_ALL = [  # (what a command says, what makes it local, the option to write)
-    (PUBLISH + r"(\d{2,5}:\d{2,5})\b", PUBLISH + LOOPBACK + ":", "-p 127.0.0.1:{0}"),
     (r"(http\.server\b(?:[ \t]+\d{2,5})?)(?![^\n`]*(?:--bind|-b)\b)", r"http\.server\b[^\n`]*(?:--bind|-b)[ =]" + LOOPBACK, "{0} --bind 127.0.0.1"),
     (r"((?:--(?:host|bind|address|listen|ip)|-b|-H)[ =]0\.0\.0\.0)", r"(?:--(?:host|bind|address|listen|ip)|-b|-H)[ =]" + LOOPBACK, "127.0.0.1"),
-    (r"(--net(?:work)?[ =]host)\b", PUBLISH + LOOPBACK + ":", "-p 127.0.0.1:…"),
+    (r"(--net(?:work)?[ =]host)\b", r"(?!)", "-p 127.0.0.1:…"),
 ]
 INSIDE = r"\b(?:conteneur|container|service|pod|application|appli|app)\b[^.?!\n]{0,40}?\b(?:sur|on|port|ports?(?: is| est)?|ecoute(?: sur)?)(?: (?:le|the|port|is|est|du|:))* (\d{2,5})\b"
 OUTSIDE = r"\b(?:le|port|on|the)? ?(\d{2,5}) (?:du|de (?:mon|la|ma)|sur (?:mon|le|la|ma)|on (?:my|the)|of (?:my|the)) (?:pc|machine|hote|host|laptop|poste|ordi\w*|mac|computer|serveur|server)\b"
-PAIR = r"(?:" + PUBLISH + r"(?:[\d.]+:|localhost:)?|port-forward[^\n`]{0,80}?\s)(\d{2,5}):(\d{2,5})\b"
+FORWARD = re.compile(r"port-forward[^\n`]{0,80}?\s(\d{2,5}):(\d{2,5})\b")
+
+
+def published(answer):
+    """[(what is written, whether only this machine reaches it, port of the machine, port of the container)]"""
+    return [((m.group(1) + ":" if m.group(1) else "") + f"{m.group(2)}:{m.group(3)}", bool(m.group(1) and re.fullmatch(LOOPBACK + r"|127\.[\d.]+", m.group(1))), m.group(2), m.group(3)) for m in MAPPING.finditer(answer)]
 
 
 def broken(question, history, answer, lang="fr"):
@@ -30,18 +45,27 @@ def broken(question, history, answer, lang="fr"):
     fr = lang == "fr"
     said = fold(" . ".join([str(t["user"]) for t in history if isinstance(t, dict) and "user" in t][-4:] + [question])).replace("’", "'")
     out = []
+    ports = published(answer)
+    inside, outside = re.findall(INSIDE, said), re.findall(OUTSIDE, said)
+    right = (outside[0], inside[0]) if len(set(inside)) == 1 and len(set(outside)) == 1 and inside[0] != outside[0] else None
     if re.search(HERE, said):
+        here = {host for _, local, host, _ in ports if local}  # written both ways: the answer explains the difference
+        for text, local, host, to in ports:
+            if not local and host not in here:
+                host, to = right if right == (to, host) else (host, to)
+                out.append(f"`{text}` ouvre à tout le réseau, alors que c'est demandé pour cette machine seulement : `127.0.0.1:{host}:{to}`" if fr else
+                           f"`{text}` opens it to the whole network, while it is wanted on this machine only: `127.0.0.1:{host}:{to}`")
+                break
         for wide, narrow, write in OPEN_TO_ALL:
             m = re.search(wide, answer)
-            if m and not re.search(narrow, answer):
-                right = write.format(m.group(1))
-                out.append(f"`{m.group(0)}` ouvre à tout le réseau, alors que c'est demandé pour cette machine seulement : `{right}`" if fr else
-                           f"`{m.group(0)}` opens it to the whole network, while it is wanted on this machine only: `{right}`")
+            if m and not out and not re.search(narrow, answer) and not here:
+                narrower = write.format(m.group(1))
+                out.append(f"`{m.group(0)}` ouvre à tout le réseau, alors que c'est demandé pour cette machine seulement : `{narrower}`" if fr else
+                           f"`{m.group(0)}` opens it to the whole network, while it is wanted on this machine only: `{narrower}`")
                 break
-    inside, outside = re.findall(INSIDE, said), re.findall(OUTSIDE, said)
-    if len(set(inside)) == 1 and len(set(outside)) == 1 and inside[0] != outside[0]:
-        pairs = re.findall(PAIR, answer)
-        if pairs and (inside[0], outside[0]) in pairs and (outside[0], inside[0]) not in pairs:
-            out.append(f"ports inversés : c'est `{outside[0]}:{inside[0]}`, le port de la machine d'abord, puis celui du conteneur ou du service" if fr else
-                       f"ports the wrong way round: it is `{outside[0]}:{inside[0]}`, the machine's port first, then the container's or the service's")
+    if right:
+        pairs = [(host, to) for _, _, host, to in ports] + FORWARD.findall(answer)
+        if right[::-1] in pairs and right not in pairs:
+            out.append(f"ports inversés : c'est `{right[0]}:{right[1]}`, le port de la machine d'abord, puis celui du conteneur ou du service" if fr else
+                       f"ports the wrong way round: it is `{right[0]}:{right[1]}`, the machine's port first, then the container's or the service's")
     return out

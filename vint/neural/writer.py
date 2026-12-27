@@ -140,15 +140,29 @@ def split(text, thinking):
     return think.replace("<think>", "").strip(), tidy(text.replace("<think>", "").replace("</think>", "").strip()), calls
 
 
-ABOUT_DOCUMENTS = re.compile(r"(?:^|(?<=[.!?\n])[ \t]*)[^.!?\n]*(?:\b(?:les?|ces?|un|des|mes|aucun(?: des)?) (?:documents?|sources?|passages?) (?:que j'ai|qui m'|fournie?s?|trouvée?s?|données?|à ma disposition|disponibles? ne)"
-                             r"|\b(?:the|these|my|none of the) (?:(?:provided|given|available) (?:documents?|sources?|passages?)|(?:documents?|passages?) (?:I (?:have|found|was)|provided|given|do(?:es)? not|don't)))[^.!?\n]*(?:[.!?]+|$)", re.I | re.M)
+DOCUMENTS = (r"(?:(?:les?|ces?|un|des|mes|aucun(?: des)?) (?:documents?|sources?|passages?) (?:que j'ai(?: trouvée?s?| reçue?s?)?|qui m'ont été \\w+|fournie?s?|trouvée?s?|données?|à ma disposition|disponibles?(?= ne))"
+             r"|(?:the|these|my|none of the) (?:(?:provided|given|available) (?:documents?|sources?|passages?)|(?:documents?|passages?) (?:(?:that )?I (?:have|found|was given)|provided|given|(?=do(?:es)? not|don't))))")
+ABOUT_DOCUMENTS = re.compile(r"(?:^|(?<=[.!?\n])[ \t]*)[^.!?\n]*\b" + DOCUMENTS + r"[^.!?\n]*(?:[.!?]+|$)", re.I | re.M)
+FROM_DOCUMENTS = re.compile(r"\b(?:d'après|selon|dans|according to|based on|as per|per|in) " + DOCUMENTS + r"\s*,\s*", re.I)
+AS_DOCUMENTS = re.compile(r"\s*(?:,\s*|\(\s*)?\b(?:comme|ainsi que|d'après|selon|as|according to|based on|per) (?:l'indiquent |le disent |le précisent |le montrent )?" + DOCUMENTS + r"[^.!?,\n)]*\)?", re.I)
+# an order, a warning or a command: what the user needs, whoever is said to say it
+MATTERS = re.compile(r"`|\*\*|\b(?:ne (?:pas )?(?:lanc|exécut|utilis|ouvr|ferm|fai|expos|laiss|supprim|redémarr|partag|touch)\w*|do not (?:run|use|open|close|do|expose|leave|delete|restart|share)|don't (?:run|use|open|close|do|expose|leave|delete|restart|share)|never|jamais|avant de|before|sinon|otherwise|unless|sauf si|attention|warning|careful|danger\w*|warns?|avertiss\w+|must|il faut|make sure|assure-toi)\b", re.I)
 
 
 def without_documents(text):
     """The answer without its remarks on what Vint gave the model to read, which the user never saw: "the document I
-    found is about SIP". A sentence that cites a source by its number stays."""
-    out = ABOUT_DOCUMENTS.sub(lambda m: m.group() if re.search(r"\[\d", m.group()) else "", text)
-    return re.sub(r"\n{3,}", "\n\n", out).strip() or text
+    found is about SIP". A sentence that cites a source by its number stays, and so does what a sentence says beside the
+    remark: "do not run this without console access, as the provided documents warn" loses its last words only."""
+    def one(m):
+        x = m.group()
+        if re.search(r"\[\d", x):
+            return x
+        lead = re.match(r"\s*", x).group()
+        y = AS_DOCUMENTS.sub("", FROM_DOCUMENTS.sub("", x[len(lead):])).lstrip(" ,;:")
+        if not ABOUT_DOCUMENTS.search(y) and len(re.findall(r"\w+", y)) > 2:
+            return lead + y[:1].upper() + y[1:]
+        return x if MATTERS.search(x) else ""
+    return re.sub(r"\n{3,}", "\n\n", ABOUT_DOCUMENTS.sub(one, text)).strip() or text
 
 
 def polite(question, history):

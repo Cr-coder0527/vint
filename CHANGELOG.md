@@ -19,6 +19,11 @@ Vint is not released: these are the states of the code.
   turn it over.
 - "Passer SSH du 22 au 2228" gives the steps that keep the old way in until the
   new one works.
+  It moves back to 22 as well, and a limit ("only from
+  192.0.2.1") goes into the rule; one it cannot read gives no command.
+- "UFW is enabled, deny SSH" closes SSH, and says so first: the order was read
+  as part of the state. Only TCP rules count for SSH.
+- A stolen or leaked key or password counts in a verdict, with what to do first.
 
 **It says what is proven**
 - "Verified" now means that a source says the sentence, not that a tool ran.
@@ -41,10 +46,12 @@ Vint is not released: these are the states of the code.
   and then showed how. An answer takes about twenty seconds instead of ten.
 - The commands it writes are read against what you asked: "only on this
   machine" sends back `-p 3000:8080` or a web server open to the network.
+  Each published port is read by itself, in a compose file too.
 - It helps with everyday computing (phones, applications, backups), and says
   hello like anyone would. Networks and security stay its field.
 - The time limit of a profile holds for the whole answer, and Auto gives the
-  open model 90 seconds at most. "Vérifier mon certificat" no longer goes to
+  open model 90 seconds at most, loading
+  included. "Vérifier mon certificat" no longer goes to
   the slowest profile, which compares sources.
 - An answer the sources do not fully back says how many of its sentences they
   do back.

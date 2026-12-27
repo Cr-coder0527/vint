@@ -30,8 +30,12 @@ GUARDS = {  # what the user says already protects the service
     "source": r"\b(?:limite|limitee|restreint|restreinte|filtre|filtree|reserve|reservee|autorise|autorisee|accessible) (?:seulement |uniquement )?(?:a|aux|par|depuis|pour) (?:mon |mes |une |des |certaines |quelques |l'|la |les )?(?:ip|adresses?)\b"
               r"|\bwhitelist\w*|\bliste blanche\b|\ballow ?list\w*|\b(?:restricted|limited|filtered) (?:to|by) (?:my |a few |some |known |trusted )?(?:ips?|address\w*)\b",
 }
-# what makes it worse than its card says: nothing to prove who one is, a password others know, nothing encrypted
-WEAK = (r"\b(?:sans|aucune?|pas de|no|without|with no|without any) (?:\w+ )?(?:mots? de passe|mdp|passwords?|authentification|authentication|login|identifiants?|tls|ssl|chiffrement|encryption)\b|\banonym\w+\b"
+# what makes it worse than its card says: nothing to prove who one is, a password others know or a key they hold, nothing encrypted
+TAKEN = r"(?:vole\w*|stolen|derobe\w*|fuite\w*|leaked|compromis\w*|compromised|pirate\w*|hacked|publie\w*)"
+SECRET = r"(?:cles?(?: privees?| ssh)*|(?:private |ssh )*keys?|mots? de passe|mdp|passwords?|identifiants?|credentials)"
+COMPROMISED = re.compile(rf"\b({SECRET})\b[^.?!,;]{{0,25}}\b{TAKEN}\b|\b{TAKEN} (?:\w+ )?({SECRET})\b")
+WEAK = (rf"\b{SECRET}\b[^.?!,;]{{0,25}}\b{TAKEN}\b|\b{TAKEN} (?:\w+ )?{SECRET}\b|"
+        r"\b(?:sans|aucune?|pas de|no|without|with no|without any) (?:\w+ )?(?:mots? de passe|mdp|passwords?|authentification|authentication|login|identifiants?|tls|ssl|chiffrement|encryption)\b|\banonym\w+\b"
         r"|\b(?:mots? de passe|mdp|passwords?|identifiants?|login|credentials)\b[^.?!,;]{0,25}\b(?:partage\w*|shared|faibles?|weak|par defaut|default|habituels?|usual|reutilis\w+|reused|connu\w*)\b"
         r"|\b(?:default|shared|weak|usual|reused|old|vieux|vieil|ancien) (?:\w+ )?(?:mots? de passe|mdp|passwords?|credentials|login)\b|\blets? (?:anyone|everyone|anybody)\b|\blaisse (?:n'importe qui|tout le monde)\b")
 # words of the dictionary's names that name something else in a sentence
@@ -47,8 +51,8 @@ PORT = re.compile(r"\b(?:ports?|port n[o°]?)\s*(?:tcp|udp)?\s*(?:n[o°]\s*)?(\d
 # "debian 12", "windows 11", "ubuntu 24.04 lts": a system, never a port
 VERSIONED = re.compile(r"\b(debian|ubuntu|windows(?: server)?|win|centos(?: stream)?|rhel|red ?hat|fedora|alma(?:linux)?|rocky(?: linux)?|mac ?os|proxmox(?: ve)?|raspbian|mint|opensuse|alpine|python|php|java)( ?\d+(?:\.\d+)*(?: lts)?)(?![\d/])")
 # what is denied right before a word: "pas derrière un VPN", "sans mot de passe", "not behind a VPN"
-DENIED = re.compile(r"\b(?:pas|sans|aucune?|jamais|plus|not|no|without|never|isn't|aren't)(?: (?:de|d'|du|un|une|le|la|les|des|encore|vraiment|any|a|an|the|yet|really|protege|protected"
-                    r"|ouverte?s?|exposee?s?|accessibles?|visibles?|joignables?|directement|connexions?|logins?|sur|depuis|open|exposed|reachable|visible|directly|connections?|accept\w*|to|on|from))*\s*$")
+DENIED = re.compile(r"\b(?:pas|sans|aucune?|jamais|plus|not|no|without|never|isn't|aren't|au lieu|plutot que|a la place|instead of|rather than)(?: (?:de|d'|du|un|une|le|la|les|des|encore|vraiment|any|a|an|the|yet|really|protege|protected"
+                    r"|(?:de |d')?(?:etre|passer|rester|laisser|mettre|being|staying|leaving|putting|keeping)|it|only|ouverte?s?|exposee?s?|accessibles?|visibles?|joignables?|directement|connexions?|logins?|sur|depuis|open|exposed|reachable|visible|directly|connections?|accept\w*|to|on|from))*\s*$")
 
 
 def without_versions(f):
@@ -90,6 +94,7 @@ class Subject:
     earlier: bool = False  # the services come from an earlier message
     places: dict = field(default_factory=dict)  # position of a service: its own place, when the message says several
     weak: bool = False  # open without a password, with one that others know, or in the clear
+    taken: str = ""  # "key" or "password": what others hold, stolen or leaked
     lost: set = field(default_factory=set)  # what protected it and no longer does: "n'accepte plus les connexions par clé"
 
     def place_of(self, service):
@@ -233,6 +238,11 @@ def guards(f):
     return {k for k, p in GUARDS.items() if said(p, f)}
 
 
+def taken(f):
+    m = COMPROMISED.search(f)
+    return "" if not m or DENIED.search(f[:m.start()]) else "key" if re.search("cle|key", m.group(1) or m.group(2)) else "password"
+
+
 def lost(f):
     """The protections a message says are gone."""
     gone = re.compile(r"\b(?:plus|no longer|any ?more|stopped)\b")
@@ -271,7 +281,7 @@ def read(question, history=(), inherit=True):
     """The Subject of a message; what it leaves out is taken from the user's last messages, the latest first: "it is
     open to the internet now" takes the place of an earlier "behind a VPN"."""
     f = fold(question)
-    s = Subject(services(question), place(f), guards(f), system(f), weak=bool(re.search(WEAK, f)), lost=lost(f))
+    s = Subject(services(question), place(f), guards(f), system(f), weak=bool(re.search(WEAK, f)), taken=taken(f), lost=lost(f))
     s.places = places(question, s.services, s.place)
     if not inherit or not history:
         return s
@@ -289,6 +299,7 @@ def read(question, history=(), inherit=True):
         s.place = s.place or place(ft)
         s.guards |= guards(ft)
         s.weak = s.weak or bool(re.search(WEAK, ft))
+        s.taken = s.taken or taken(ft)
         if before:
             s.services, s.earlier = before, True
             s.places = places(told, before, s.place)

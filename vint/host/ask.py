@@ -48,9 +48,11 @@ BROKEN = r"\b(?:lent\w*|slow\w*|coupures?|se coupe\w*|drops? out|ne marche (?:pa
 LOGIN = r"\broot\b|\bmots? de passe\b|\bpasswords?\b|\bmdp\b|\bcles?\b|\bkeys?\b|\bauthenti\w+\b|\blogins?\b"
 ROUTER = r"\bbox\b|\bredirections?\b|\bredirig\w+\b|\bport forward\w*|\bforward\w*\b|\bnat\b|\bupnp\b|\blivebox\b|\bfreebox\b"
 WALL = r"\bpare-?feu\b|\bfirewall\b|\bregles? (?:de )?(?:pare-?feu|reseau|filtrage)\b|\bfirewall rules?\b"
-# how things are, said before the request: "ufw est actif avec refus entrant par défaut"
-IN_PLACE = (r"\b(?:est|is|already|deja) (?:deja |bien |already )?(?:actif|active|activee?|enabled|en place|running|on)\b(?:[ ,]+(?:et|and|avec|with|en|in)? ?(?:un |une |le |la |a |the |its )?"
-            r"(?:refus|blocage|politique|policy|default|deny|drop|reject)\b(?: (?:en |in |de |of |the |tout |all )?(?:entree|entrante?s?|incoming|inbound|refus|deny|drop|reject|policy|traffic|trafic))*(?: (?:par defaut|by default))?)?")
+# how things are, said before the request: "ufw est actif avec refus entrant par défaut". The policy belongs to it only
+# when it is whole, and closed by the end of its clause: in "ufw is enabled, deny SSH" the second half is an order
+_POLICY = r"(?:un |une |le |la |a |the |its )?(?:(?:refus|blocage|politique|policy|default|deny|drop|reject|entree|entrante?s?|incoming|inbound|traffic|trafic|par defaut|by default|en|in|de|of|the|tout|all)\b ?)+"
+IN_PLACE = (r"\b(?:est|is|already|deja) (?:deja |bien |already )?(?:actif|active|activee?|enabled|en place|running|on)\b"
+            r"(?:(?:[ ,]+(?:et |and )?(?:avec|with|en|in) " + _POLICY + r"|[ ,]+(?:et |and )?(?=[a-z ]{0,40}\b(?:defaut|default|policy|politique)\b)" + _POLICY + r")(?=\s*(?:[,.;:!?]|$|\b(?:et|and|mais|but|puis|then|je|i|comment|how)\b)))?")
 HOWTO = r"\b(?:comment|commandes?|regles?|how (?:do|to|can|would)|commands?|rules?|donne\w*|give me|montre\w*|show me|ecris|write|configur\w*|je (?:veux|voudrais|souhaite|dois|cherche)|i (?:want|need|would like|have to)|i'd like|peux-tu|tu peux|peut-on|can you|aide\w*|help)\b"
 
 # what a request may hold beside its verbs, services, ports and addresses, and that changes nothing to it
@@ -214,11 +216,11 @@ def locks_out(p, ssh=0):
     """Whether these rules cut the user's own way in: everything refused and SSH not in the list, or SSH itself refused
     to everyone."""
     at = p.ssh or ssh or 22
-    return p.tool != "windows" and not any(r.allow and r.port == at for r in p.rules) and (p.refuse_rest or shuts_ssh(p, at))
+    return p.tool != "windows" and not any(r.allow and r.port == at and r.proto == "tcp" for r in p.rules) and (p.refuse_rest or shuts_ssh(p, at))
 
 
 def shuts_ssh(p, at):
-    return any(not r.allow and not r.source and r.port == at for r in p.rules)
+    return any(not r.allow and not r.source and r.port == at and r.proto == "tcp" for r in p.rules)
 
 
 def read(question, subject, lang="en"):

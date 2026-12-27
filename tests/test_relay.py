@@ -219,3 +219,11 @@ def test_asked_who_it_is_vint_says_that_another_model_writes_some_answers(script
 def test_who_are_you_is_small_talk():
     from vint.reasoning import is_chat
     assert all(is_chat(q) for q in ("t'es qui ?", "quel modèle tu utilises ?", "es-tu une IA ?", "are you ChatGPT?")) and not is_chat("quel modèle OSI tu connais ?")
+
+
+@pytest.mark.parametrize("unread, answer, kept", [(["stolen"], "No. Revoke the stolen key first.", "astral"), (["relayer"], "No, it is not advised.", "pulse")])
+def test_a_yes_that_passed_over_a_trouble_does_not_win(scripted, unread, answer, kept):
+    asked, script = scripted
+    text = "**Yes**: with key logins, SSH may stay reachable."
+    script.update(pulse=result("judged", text, problem=types.SimpleNamespace(reader="host", data={"unread": unread, "verdict": True}, text=text, diagnosis=None), u=NET), astral=result("ok", answer))
+    assert ask()[1].relayed["kept"] == kept

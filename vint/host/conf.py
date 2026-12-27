@@ -4,6 +4,7 @@ What to write and where comes from vint/data/settings.json (each entry names the
 the values come from the question. The order never changes, because it is what keeps a user from locking themselves
 out: save the file, let the new port in, change the setting, test the file, restart, look, and only then close the
 old door."""
+import ipaddress
 import json
 import os
 import re
@@ -17,7 +18,7 @@ ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|vo
 WHAT = [
     ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
     ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
-    ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"
+    ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|remet\w*|repass\w*|reven\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"
              r"|\b(?:chang\w+|deplac\w+|move|switch|mettre|mets|passer|basculer|bouger|migrer)\b[^.?!]{0,30}\b(?:du|de|from) (?:port )?\d{2,5} (?:au|a|vers|to|sur) (?:le )?(?:port )?\d{2,5}\b"),
     ("password", r"\b(?:met\w*|ajout\w+|defini\w+|chang\w+|activ\w+|cre\w+|configur\w+|protege\w* (?:par|avec)|set|add|enable|require|change|put)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?|authentifi\w+|authentication)\b"),
     ("bind", r"\b(?:ecout\w+|listen\w*|bind\w*|joignable|accessible|repond\w*|reachable)\b[^.?!]{0,40}\b(?:local\w*|localhost|127\.0\.0\.1|loopback|machine)\b|\b(?:bind|lier|limiter|limit|restreindre)\b[^.?!]{0,30}\b(?:localhost|127\.0\.0\.1|loopback)\b"),
@@ -56,6 +57,8 @@ def wants(question, subject):
         return None
     if what == "password" and "password" not in known and "password_commands" not in known:
         return None
+    if what == "port" and known.get("remote") and sources(question) is None:
+        return None  # a limit on who may enter that is not understood: no command opens the port to everyone
     return what, s, known
 
 
@@ -80,6 +83,42 @@ def account(question):
     return ""
 
 
+PAIR = re.compile(r"\b(?:du|de|from) (?:le |the )?(?:port )?(\d{2,5}) (?:au|a|vers|to|sur|pour) (?:le |the )?(?:port )?(\d{2,5})(?![\d.])")
+BACK = r"\b(?:remet\w*|remis|revenir|reviens|retour\w*|repass\w*|back|restore|reset)\b"
+
+
+def move(question, service):
+    """(the port it leaves, the port it goes to), None for what is not said. "du 2228 au 22" goes back to the usual one."""
+    f = sub.without_versions(fold(question))
+    if m := PAIR.search(f):
+        a, b = int(m.group(1)), int(m.group(2))
+        return (a, b) if a != b and 0 < a < 65536 and 0 < b < 65536 else (None, None)
+    new = new_port(question, service)
+    if new is None and re.search(BACK, f) and re.search(rf"\b(?:sur|vers|a|au|to|on|in|pour) (?:le |the )?(?:port )?(?:{service.usual}\b|(?:port )?(?:par defaut|habituel|normal|standard|default|usual))", f):
+        new = service.usual
+    rest = {int(x) for x in re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d./])", f)} - {new}
+    old = rest.pop() if len(rest) == 1 else service.usual if new != service.usual else None
+    return old, new
+
+
+def sources(question):
+    """Who the new port is for: [] for anyone, the addresses and networks said; None when a limit is said and cannot be
+    read here ("only from my address", "sauf 192.0.2.9")."""
+    f = ask.SIX.sub(" ::1 ", fold(question))
+    if "::1" in f or re.search(ask.EXCEPT, f) or re.search(ask.MY_OWN, f):
+        return None
+    out = [m.group(1) for m in ask.ADDRESS.finditer(f) if re.search(r"\b(?:depuis|from|venant de|coming from|que|only|just|uniquement|seulement|pour|for|par|by|et|and)(?: (?:a|to|for|from|depuis|pour|par|by|de|l'adresse|l'ip|the|address|ip|le|reseau|network|les|adresses))*[ ,]*$", f[:m.start()])]
+    if re.search(ask.MY_LAN, f):
+        out.append(wall.EXAMPLE_LAN)
+    limits = re.search(r"\b(?:uniquement|seulement|exclusivement|only|just|rien que) (?:depuis|from|pour|for|par|by|a|to)\b|\b(?:depuis|from) [^.?!,;]{1,40} (?:uniquement|seulement|only)\b", f)
+    try:
+        for x in out:
+            ipaddress.ip_network(x, strict=False)
+    except ValueError:
+        return None
+    return None if limits and not out else list(dict.fromkeys(out))
+
+
 def new_port(question, service):
     """The port asked for: "sur le 2222", "vers 2222", "from 22 to 2222"; None when the user names none. The number of
     an operating system ("debian 12") is no port."""
@@ -100,7 +139,7 @@ def steps(what, s, known, question, subject, fr):
     filled = lambda cmds: [c.format(user=who) for c in cmds]
     here = f"-p {s.port} " if known.get("remote") and s.port and s.port != s.usual and what != "port" else ""  # SSH answers there now
     port = s.port or s.usual
-    target = new_port(question, s) if what == "port" else port
+    old, target = move(question, s) if what == "port" else (None, port)
     if what == "port" and target is None:
         target = {22: 2222}.get(s.usual, (s.usual or 8000) + 1)
         notes.append(f"{target} est un exemple : prends le port libre que tu veux, au-dessus de 1024." if fr else f"{target} is an example: take any free port above 1024.")
@@ -109,9 +148,12 @@ def steps(what, s, known, question, subject, fr):
         out.append(("Garder une copie du réglage actuel :" if fr else "Keep a copy of the current settings:", [f"sudo cp {path} {path}.bak"]))
     if what == "port" and known.get("remote"):
         t, _ = ask.tool(f, system)  # the firewall the user named, else the usual one
-        p = wall.Policy([wall.Rule(True, target, "tcp")], tool=t)
-        out.append((f"Laisser d'abord entrer le nouveau port au pare-feu ({wall.SHOWN[t]}), avant de toucher au service :" if fr else f"Let the new port in at the firewall first ({wall.SHOWN[t]}), before touching the service:", wall.compile(p).split("\n")[:2 if t == "firewalld" else 1]))
-        if system == "rhel":
+        may = sources(question) or [""]
+        p = wall.Policy([wall.Rule(True, target, "tcp", src) for src in may], tool=t)
+        if wall.EXAMPLE_LAN in may and wall.EXAMPLE_LAN not in question:
+            notes.append(f"`{wall.EXAMPLE_LAN}` est un exemple : mets l'adresse de ton réseau." if fr else f"`{wall.EXAMPLE_LAN}` is an example: put your own network's address.")
+        out.append((f"Laisser d'abord entrer le nouveau port au pare-feu ({wall.SHOWN[t]}), avant de toucher au service :" if fr else f"Let the new port in at the firewall first ({wall.SHOWN[t]}), before touching the service:", wall.compile(p).split("\n")[:len(may) + (t == "firewalld")]))
+        if system == "rhel" and target != s.usual:
             out.append(("Dire à SELinux que ce port est pour SSH :" if fr else "Tell SELinux this port is for SSH:", [f"sudo semanage port -a -t ssh_port_t -p tcp {target}"]))
     if what == "password" and "password_commands" in known:
         out = [((f"Définir le mot de passe de `{who}` :" if fr else f"Set `{who}`'s password:") if who != "USER" else ("Définir le mot de passe (`USER` : le compte à changer) :" if fr else "Set the password (`USER`: the account to change):"), filled(known["password_commands"]))]
@@ -150,6 +192,7 @@ def steps(what, s, known, question, subject, fr):
     elif what == "password" and known.get("try"):
         out.append((f"Vérifier que l'accès sans mot de passe est refusé (réponse attendue : `{known['expect']}`) :" if fr else f"Check that access without a password is refused (expected answer: `{known['expect']}`):", [known["try"]]))
     if what == "port" and known.get("remote"):
-        notes.append(f"Quand la nouvelle connexion marche, et seulement là, ferme l'ancien port ({s.usual}) au pare-feu." if fr else f"Once the new connection works, and only then, close the old port ({s.usual}) at the firewall.")
-        notes.append("Changer de port réduit le bruit des robots, pas le risque : la vraie protection est la connexion par clé." if fr else "Another port cuts the bots' noise, not the risk: what protects is logging in with a key.")
+        notes.append(f"Quand la nouvelle connexion marche, et seulement là, ferme l'ancien port{f' ({old})' if old else ''} au pare-feu." if fr else f"Once the new connection works, and only then, close the old port{f' ({old})' if old else ''} at the firewall.")
+        if target != s.usual:
+            notes.append("Changer de port réduit le bruit des robots, pas le risque : la vraie protection est la connexion par clé." if fr else "Another port cuts the bots' noise, not the risk: what protects is logging in with a key.")
     return out, notes, known, target

@@ -88,13 +88,22 @@ def contradicted(res):
 PLAIN = re.compile(r"\W*(oui|yes|non|no)\b(?!\s*,)", re.I)
 
 
+# something went wrong, or is not as usual: a yes that did not read it is worth nothing against a no
+TROUBLE = re.compile(r"^(?:vol\w{1,4}|derob|stol|steal|fuit|leak|compromi|pirat|hack|perdu|lost|cass|broke|vulnerab|faille|exploit|attaq|attack|infect|virus|malware|expir|perime|obsolet|outdated|ancien|vieu|old|unpatch|public|partag|shar|incon|unknown|strang|suspect|suspici)")
+
+
 def opposite(first, then):
     """Whether the second answer says no where the dictionary's verdict is a plain yes, or the other way round: the model
-    may add to a verdict, never turn it over."""
-    if not (first.problem.data or {}).get("verdict"):
+    may add to a verdict, never turn it over. A yes that passed over a trouble ("if my key was stolen") is the exception:
+    there the careful answer is the model's."""
+    data = first.problem.data or {}
+    if not data.get("verdict"):
         return False
     a, b = PLAIN.match(first.problem.text), re.match(r"\W*(oui|yes|non|no)\b", " ".join(s["text"] for s in then.segs if "text" in s), re.I)
-    return bool(a and b) and (a.group(1).lower() in ("oui", "yes")) != (b.group(1).lower() in ("oui", "yes"))
+    if not (a and b):
+        return False
+    yes, then_yes = (m.group(1).lower() in ("oui", "yes") for m in (a, b))
+    return yes != then_yes and not (yes and any(TROUBLE.match(w) for w in data.get("unread") or []))
 
 
 def better(first, then):
