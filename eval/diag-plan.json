@@ -1,0 +1,62 @@
+{
+ "ipv4": {
+  "target": 150,
+  "written": 150,
+  "covers": "gateway off the network, gateway = the machine, gateway or machine at an end of the network, reserved addresses, invalid or contradictory masks, address conflicts",
+  "pending": ""
+ },
+ "dns": {
+  "target": 100,
+  "written": 100,
+  "covers": "unusable DNS address, a server that does not answer, two servers of which one answers; written 2026-12-24 before their rules: local resolver (127.0.0.53) down, a server that answers wrongly, hosts file, search domain",
+  "pending": "DNS over a VPN"
+ },
+ "dhcp": {
+  "target": 100,
+  "written": 100,
+  "covers": "automatic address (APIPA), with or without a symptom, with a gateway left over; written 2026-12-24 before their rules: full pool (computed), a second DHCP server, a gateway outside the network given by DHCP, relay missing on another VLAN",
+  "pending": ""
+ },
+ "ipv6": {
+  "target": 100,
+  "written": 0,
+  "covers": "",
+  "pending": "only an fe80:: address (no router advertisement), prefix other than /64 (legitimate or not), no default route, DNS only in IPv4"
+ },
+ "vlan": {
+  "target": 100,
+  "written": 0,
+  "covers": "",
+  "pending": "machine and gateway in two VLANs, native VLAN different at both ends, VLAN missing from a trunk"
+ },
+ "routing": {
+  "target": 100,
+  "written": 100,
+  "covers": "routes to an outside gateway, no route, Network is unreachable for another destination, next hop that does not answer, a router that answers but does not forward, competing default routes; written 2026-12-24 before their rules: missing return route, overlapping networks, private range without NAT",
+  "pending": ""
+ },
+ "mtu": {
+  "target": 100,
+  "written": 0,
+  "covers": "",
+  "pending": "tunnel overhead (computed), large packets blocked, ICMP Packet Too Big filtered, MSS clamping"
+ },
+ "multi": {
+  "target": 100,
+  "written": 100,
+  "covers": "two or three faults at once: independent ones and consequences",
+  "pending": ""
+ },
+ "working": {
+  "target": 50,
+  "written": 50,
+  "covers": "settings that work, some unusual (/31, /32 with a route, gateway at the end, wide masks, ICMP filtered)",
+  "pending": ""
+ },
+ "ambiguous": {
+  "target": 100,
+  "written": 100,
+  "covers": "no mask, /32 without the route, a symptom without any setting, one address alone, two gateways, a vague symptom",
+  "pending": ""
+ }
+}

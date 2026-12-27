@@ -1,0 +1,67 @@
+{
+  "id": "astral",
+  "title": "Vint Astral",
+  "version": "2.0",
+  "summary": "Advanced: more tries and tools, several online sources and one web search (local SearXNG) with --online. Meant for tcpcat --ai-deep.",
+  "weights": null,
+  "shared_weights": false,
+  "weights_note": "Written by Qwen3.5-9B (Apache-2.0), on this machine, in a process of its own. Version 1.0 of this profile used Vint's own model.",
+  "tool_format": 1,
+  "reasoning": {
+    "default": "high",
+    "max": "ultra"
+  },
+  "tools": {
+    "max_calls": 4
+  },
+  "online": {
+    "allowed": true,
+    "max_sources": 3,
+    "contradictions": false,
+    "web_queries": 1
+  },
+  "max_time": 180,
+  "rank": 4,
+  "engine": "qwen3.5-9b",
+  "levels": {
+    "minimal": {
+      "tries": [
+        0
+      ],
+      "retry": []
+    },
+    "low": {
+      "tries": [
+        0
+      ],
+      "retry": [
+        0
+      ]
+    },
+    "medium": {
+      "tries": [
+        500
+      ],
+      "retry": [
+        500
+      ]
+    },
+    "high": {
+      "tries": [
+        1000
+      ],
+      "retry": [
+        1000
+      ]
+    },
+    "ultra": {
+      "tries": [
+        1800,
+        1800
+      ],
+      "retry": [
+        1800
+      ]
+    }
+  }
+}

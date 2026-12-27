@@ -1,0 +1,67 @@
+{
+  "id": "zenith",
+  "title": "Vint Zenith",
+  "version": "2.0",
+  "summary": "Most careful: every try, sources cross-checked and contradictions reported; abstains when nothing is verified; two web searches (local SearXNG), a web score that disagrees with the NVD is reported.",
+  "weights": null,
+  "shared_weights": false,
+  "weights_note": "Written by Qwen3.5-9B (Apache-2.0), on this machine, in a process of its own. Version 1.0 of this profile used Vint's own model.",
+  "tool_format": 1,
+  "reasoning": {
+    "default": "ultra",
+    "max": "ultra"
+  },
+  "tools": {
+    "max_calls": 5
+  },
+  "online": {
+    "allowed": true,
+    "max_sources": 5,
+    "contradictions": true,
+    "web_queries": 2
+  },
+  "max_time": 300,
+  "rank": 5,
+  "engine": "qwen3.5-9b",
+  "levels": {
+    "minimal": {
+      "tries": [
+        0
+      ],
+      "retry": []
+    },
+    "low": {
+      "tries": [
+        400
+      ],
+      "retry": [
+        400
+      ]
+    },
+    "medium": {
+      "tries": [
+        800
+      ],
+      "retry": [
+        800
+      ]
+    },
+    "high": {
+      "tries": [
+        1500
+      ],
+      "retry": [
+        1500
+      ]
+    },
+    "ultra": {
+      "tries": [
+        2500,
+        2500
+      ],
+      "retry": [
+        2500
+      ]
+    }
+  }
+}

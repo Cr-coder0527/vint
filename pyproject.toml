@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vint"
+dynamic = ["version"]
+description = "Vint, the network and security assistant of tcpcat: a small language model trained from scratch."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "NycolazSec" }]
+keywords = ["tcpcat", "network", "security", "language-model", "transformer"]
+dependencies = ["numpy>=1.24", "tokenizers>=0.15,<1.0"]  # 1.0 removed Tokenizer.get_vocab_size, which vint/cli.py uses
+
+[project.optional-dependencies]
+mlx = ["mlx>=0.20; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+train = ["mlx>=0.20", "pyarrow>=14"]
+
+[project.scripts]
+vint = "vint.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/NycolazSec/vint"
+tcpcat = "https://github.com/NycolazSec/tcpcat"
+
+[tool.setuptools.packages.find]
+include = ["vint", "vint.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+vint = ["data/*", "models/*.json", "models/*/*/model.json", "models/*/*/card.md"]
+
+[tool.setuptools.dynamic]
+version = { attr = "vint.__version__" }
