@@ -50,7 +50,7 @@ def test_each_published_port_is_read_by_itself(answer, said):
 
 @pytest.mark.parametrize("q, local", [
     ("Serve files so anyone can connect", False), ("les autres ne peuvent pas se connecter à mon serveur web", False), ("it works for me but nobody else can connect", False), ("je veux que les autres puissent se connecter", False), ("Serve files so no one has trouble connecting.", False),
-    ("publish it so nobody else can reach it", True), ("je ne veux pas que les autres y accèdent", True), ("others should not be able to access it", True), ("sans que personne d'autre puisse y accéder", True)])
+    ("publish it so nobody else can reach it", True), ("serve this folder, only locally", True), ("serve this folder locally only", True), ("je ne veux pas que les autres y accèdent", True), ("others should not be able to access it", True), ("sans que personne d'autre puisse y accéder", True)])
 def test_a_complaint_is_not_a_condition(q, local):
     assert bool(broken(q, [], "`python3 -m http.server 8000`")) is local
 

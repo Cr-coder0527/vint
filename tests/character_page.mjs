@@ -25,6 +25,36 @@ let e = await edge();
 check("its paws hang over the edge, above the text", e.over && e.free, e);
 let s = await now();
 check("at home it sits on the input and waits", s.pose === "idle" && !s.spoken && await p.run(() => !!document.querySelector("#homeSlot #vint")), s);
+// a menu is never cut by the edge of the window: at home the composer is in the middle, with little room on either side
+const menus = async (where, sizes) => {
+  const out = [];
+  for (const [width, height] of sizes) {
+    await p.send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile: false}); await sleep(150);
+    for (const id of ["modelBtn", "optsBtn"]) {
+      await p.run(id => $(id).click(), id); await sleep(260);
+      out.push(await p.run((id, where) => { const el = document.querySelector(".pop.show"), r = el.getBoundingClientRect(), on = el.querySelector('.mi[aria-checked="true"]'), c = on && on.getBoundingClientRect(), all = el.scrollHeight <= el.clientHeight + 1;
+        el.scrollTop = el.scrollHeight; const last = [...el.children].at(-1).getBoundingClientRect();
+        return {where, id, size: innerWidth + "x" + innerHeight, inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, chosen: !c || c.top >= r.top - 1 && c.bottom <= r.bottom + 1, reach: last.bottom <= r.bottom + 1, all}; }, id, where));
+      await p.run(() => closePop()); await sleep(200);
+    }
+  }
+  return out;
+};
+const SIZES = [[1470, 834], [1280, 720], [1280, 600], [1024, 500], [390, 760]];
+await p.run(() => { model = "zenith"; renderComposerBar(); });
+let cut = await menus("home", SIZES);
+check("no menu is cut, and the current choice is in sight", cut.every(x => x.inside && x.chosen && x.reach), cut.filter(x => !(x.inside && x.chosen && x.reach)));
+check("on a laptop the whole list of profiles is there at once", cut.filter(x => x.size === "1470x834").every(x => x.all), cut.slice(0, 2));
+await p.run(() => { model = "auto"; renderComposerBar(); });
+await p.run(() => show("memory")); await sleep(400);
+const mem = () => p.run(() => { const b = id => $(id).getBoundingClientRect(), t = $("memText"), c = getComputedStyle(t), page = document.querySelector("#memoryView .page").getBoundingClientRect(), v = $("memoryView").getBoundingClientRect(), empty = document.querySelector("#memAdd + .empty-state");
+  return {one: b("memSpace").height, two: b("memText").height, even: c.paddingTop === c.paddingBottom, line: parseFloat(c.lineHeight) + 2 * parseFloat(c.paddingTop) + 2, gap: empty ? empty.getBoundingClientRect().top - b("memAdd").bottom : 99, off: Math.abs(page.left + page.right - v.left - v.right)}; });
+let m = await mem();
+check("the memory page: both fields alike, their text in the middle, room before the list", m.one === m.two && m.even && Math.abs(m.line - m.two) < 1 && m.gap >= 16 && m.off < 18, m);
+await p.run(() => { $("memText").value = "a\nb\nc\nd"; $("memText").dispatchEvent(new Event("input")); });
+check("the note grows with its text", (await mem()).two > 70 && await p.run(() => $("memText").scrollHeight <= $("memText").clientHeight + 1), await mem());
+await p.run(() => { $("memText").value = ""; newChat(); }); await sleep(300);
+await p.send("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false}); await sleep(200);
 await ask("combien d'hôtes dans un /26 ?");
 for (let k = 0; k < 20 && !(e = await edge()).over; k++) await sleep(150);  // it glides there: longer on a busy machine
 check("in a conversation too", e.over && e.free, e);

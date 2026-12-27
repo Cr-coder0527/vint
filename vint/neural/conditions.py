@@ -13,8 +13,8 @@ REACH = r"(?:connect\w*|acced\w*|acces|voi(?:r|t|e|ent)|atteindre|joindre|reach\
 NOBODY = r"(?<!une )(?<!chaque )(?<!toute )(?:personne|nobody|no one)(?: d'autre| else)?\b"
 OTHERS = r"(?:les autres|quelqu'un|quiconque|tout le monde|others?|any(?:one|body)|every(?:one|body)|people)(?: d'autre| else)?\b"
 WISH = r"(?:pour que|de sorte que|so that|so|(?:veux|voudrais|faut) que|want|make sure|assure-toi que)"
-HERE = (r"\b(?:uniquement|seulement|juste|que|exclusivement|only|just|strictly) (?:(?:en|on|from|sur|depuis|a|to|for|pour) )?(?:local\b|localhost|127\.0\.0\.1|(?:ce|cette|mon|ma|this|my|the same|la meme) (?:propre |own )?(?:pc|machine|poste|ordi\w*|mac|laptop|computer|host))"
-        r"|\b(?:en local|local|localhost|sur (?:ma machine|mon pc|ce pc)|on (?:my|this) (?:machine|laptop|pc|computer)) (?:seulement|uniquement|only)\b"
+HERE = (r"\b(?:uniquement|seulement|juste|que|exclusivement|only|just|strictly) (?:(?:en|on|from|sur|depuis|a|to|for|pour) )?(?:local(?:ly)?\b|localhost|127\.0\.0\.1|(?:ce|cette|mon|ma|this|my|the same|la meme) (?:propre |own )?(?:pc|machine|poste|ordi\w*|mac|laptop|computer|host))"
+        r"|\b(?:en local|local(?:ly)?|localhost|sur (?:ma machine|mon pc|ce pc)|on (?:my|this) (?:machine|laptop|pc|computer)) (?:seulement|uniquement|only)\b"
         # nobody else, as a wish: "personne ne peut se connecter" alone is a complaint, and asks for the opposite
         r"|\b" + NOBODY + r"[^.?!]{0,15}\b(?:puisse|doi(?:t|ve)|should|must|may|to)\b[^.?!]{0,20}\b" + REACH +
         r"|\b" + OTHERS + r"[^.?!]{0,15}\b(?:puissent pas|puisse pas|doi(?:t|vent) pas|shouldn't|mustn't|(?:should|must|may) not)\b[^.?!]{0,20}\b" + REACH +

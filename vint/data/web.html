@@ -143,6 +143,7 @@ kbd { font-size: var(--fs-2xs); color: var(--text-3); border: 1px solid var(--bo
 .ibtn.sm svg { width: 15px; height: 15px; }
 .ibtn .dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .input { height: 34px; width: 100%; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); transition: border-color var(--t-fast), box-shadow var(--t-fast); font-size: var(--fs-sm); }
+textarea.input { display: block; min-height: 34px; max-height: 40vh; padding: 7px var(--s3); line-height: 18px; resize: none; }  /* one line, in the middle like the field above; it grows with the text */
 .input::placeholder { color: var(--text-3); }
 .input:focus { border-color: var(--primary-line); box-shadow: 0 0 0 3px var(--primary-soft); }
 select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23868C98' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; cursor: pointer; }
@@ -539,7 +540,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .composer-wrap > .inner { width: 100%; max-width: var(--thread-w); position: relative; display: flex; flex-direction: column; align-items: center; }
 
 /* ---------------------------------------------------------------- popovers, menus, dialogs, toasts */
-.pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(360px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow: auto; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: 6px; opacity: 0; transform: translateY(4px) scale(.98); transform-origin: var(--origin, bottom left); transition: opacity var(--t-fast), transform var(--t-fast) var(--ease); }
+.pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(440px, calc(100vw - 16px)); max-height: min(80vh, 620px); overflow: auto; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: 6px; opacity: 0; transform: translateY(4px) scale(.98); transform-origin: var(--origin, bottom left); transition: opacity var(--t-fast), transform var(--t-fast) var(--ease); }
 .pop.show { opacity: 1; transform: none; }
 .pop .hd { padding: 8px 10px 4px; font-size: var(--fs-2xs); font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
 .pop .sep { height: 1px; background: var(--border); margin: 6px 4px; }
@@ -555,6 +556,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .mi[aria-checked="true"] .ck { visibility: visible; }
 .mi.danger, .mi.danger > svg { color: var(--error); }
 .mi .tag { font-size: var(--fs-2xs); color: var(--text-3); margin-top: 3px; white-space: nowrap; }
+.pop.profiles .mi { position: relative; padding: 6px 10px; } .pop.profiles .tag { position: absolute; top: 6px; right: 36px; }  /* the whole list at once: each description on one line */
 .opt-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; }
 .opt-row .tx { flex: 1; display: flex; flex-direction: column; font-size: var(--fs-sm); }
 .opt-row .tx span { font-size: var(--fs-xs); color: var(--text-2); }
@@ -651,6 +653,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .rowi span { display: block; font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rowi time { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--text-2); border: 1px dashed var(--border); border-radius: var(--r-lg); font-size: var(--fs-sm); }
+.field + .empty-state, .empty-state + .field { margin-top: 20px; }
 .empty-state svg { width: 26px; height: 26px; margin: 0 auto 10px; color: var(--text-3); }
 
 /* ---------------------------------------------------------------- Vint Atlas in the light theme (atlas.js reads these; the dark values are its defaults) */
@@ -818,7 +821,7 @@ const T = FR ? {
   effort: "Effort", effortLv: {low: ["Bas", "Répond tout de suite."], medium: ["Moyen", "Réfléchit brièvement, vérifie avec ses outils."], high: ["Élevé", "Planifie puis vérifie sa réponse."], max: ["Maximal", "Répond 9 fois et garde la réponse la plus sûre."]},
   online: "Accès Internet", onlineDesc: "Sources officielles (NVD, CISA, CERT-FR…) ; seuls des identifiants publics sortent.", onlineNo: p => `${p} reste toujours hors ligne.`,
   time: "Temps de traitement maximal", timeFree: "Libre", timeDesc: {"": "Pas de limite : le profil s'arrête quand il a fini.", "10": "Réponse rapide, moins d'essais.", "20": "Compromis.", "40": "Comme tcpcat --ai-deep.", "60": "Recherches plus longues.", "120": "Le plus approfondi."},
-  prof: p => [engineName(p.engine), p.online ? (p.web ? `Internet possible : ${p.sources} sources officielles et ${p.web} recherches web` : `Internet possible : ${p.sources} sources officielles`) : "Toujours hors ligne", p.contradictions ? "vérifie les informations contradictoires" : "", `${p.tools} appel${p.tools > 1 ? "s" : ""} d'outil`, `~${p.time} s au plus`].filter(Boolean).join(" · "),
+  prof: p => [engineName(p.engine), p.online ? "Internet possible" : "Toujours hors ligne", p.contradictions ? "compare les sources" : "", `${p.time} s au plus`].filter(Boolean).join(" · "),
   copy: "Copier", copied: "Copié", retry: "Régénérer", exportMd: "Exporter en Markdown", del: "Supprimer", rename: "Renommer", pin: "Épingler", unpin: "Désépingler",
   exportConv: "Exporter", exportJson: "Exporter en JSON", exportPdf: ["Exporter en PDF", "par la fenêtre d'impression du navigateur"], delAsk: "Supprimer cette conversation ?", delSub: t => `« ${t} » sera supprimée de ce navigateur. Cette action est définitive.`,
   cancel: "Annuler", confirm: "Supprimer", close: "Fermer", stopped: "Réponse interrompue.", offline: "Le serveur Vint ne répond pas.",
@@ -925,7 +928,7 @@ const T = FR ? {
   effort: "Effort", effortLv: {low: ["Low", "Answers at once."], medium: ["Medium", "Thinks briefly, checks with its tools."], high: ["High", "Plans, then checks its answer."], max: ["Max", "Answers 9 times and keeps the surest answer."]},
   online: "Internet access", onlineDesc: "Official sources (NVD, CISA, CERT-FR…); only public identifiers go out.", onlineNo: p => `${p} always stays offline.`,
   time: "Longest processing time", timeFree: "Free", timeDesc: {"": "No limit: the profile stops when it is done.", "10": "Quick answer, fewer tries.", "20": "A middle ground.", "40": "Like tcpcat --ai-deep.", "60": "Longer searches.", "120": "The most thorough."},
-  prof: p => [engineName(p.engine), p.online ? (p.web ? `Internet possible: ${p.sources} official sources and ${p.web} web searches` : `Internet possible: ${p.sources} official sources`) : "Always offline", p.contradictions ? "checks conflicting information" : "", `${p.tools} tool call${p.tools > 1 ? "s" : ""}`, `~${p.time} s at most`].filter(Boolean).join(" · "),
+  prof: p => [engineName(p.engine), p.online ? "Internet possible" : "Always offline", p.contradictions ? "compares the sources" : "", `${p.time} s at most`].filter(Boolean).join(" · "),
   copy: "Copy", copied: "Copied", retry: "Regenerate", exportMd: "Export as Markdown", del: "Delete", rename: "Rename", pin: "Pin", unpin: "Unpin",
   exportConv: "Export", exportJson: "Export as JSON", exportPdf: ["Export as PDF", "through the browser's print window"], delAsk: "Delete this conversation?", delSub: t => `"${t}" will be removed from this browser. This cannot be undone.`,
   cancel: "Cancel", confirm: "Delete", close: "Close", stopped: "Answer stopped.", offline: "The Vint server is not answering.",
@@ -1499,13 +1502,17 @@ const sep = () => '<div class="sep" role="separator"></div>';
 function openPop(anchor, html, o = {}) {
   closePop();
   const el = document.createElement("div");
-  el.className = "pop"; el.setAttribute("role", o.role || "menu"); el.innerHTML = html;
+  el.className = "pop" + (o.cls ? " " + o.cls : ""); el.setAttribute("role", o.role || "menu"); el.innerHTML = html;
   if (o.width) el.style.width = o.width + "px";
   document.body.appendChild(el);
-  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, vw = innerWidth, vh = innerHeight;
-  let x = o.align === "end" ? r.right - w : r.left, y = o.place === "below" ? r.bottom + 6 : r.top - h - 8;
-  if (o.place !== "below" && y < 8) y = r.bottom + 6;
-  if (o.place === "below" && y + h > vh - 8) y = Math.max(8, r.top - h - 6);
+  // on the side asked for when it fits there, else on the one with more room, and never taller than that room
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, vw = innerWidth, vh = innerHeight, room = {above: r.top - 16, below: vh - r.bottom - 14};
+  const want = o.place === "below" ? "below" : "above", other = want === "below" ? "above" : "below";
+  const side = el.offsetHeight <= room[want] || room[want] >= room[other] ? want : other;
+  if (el.offsetHeight > room[side]) el.style.maxHeight = Math.max(120, room[side]) + "px";
+  const h = el.offsetHeight;
+  let x = o.align === "end" ? r.right - w : r.left;
+  const y = Math.max(8, side === "below" ? r.bottom + 6 : r.top - h - 8);
   x = Math.max(8, Math.min(x, vw - w - 8));
   el.style.left = x + "px"; el.style.top = y + "px";
   el.style.setProperty("--origin", `${o.align === "end" ? "right" : "left"} ${y < r.top ? "bottom" : "top"}`);
@@ -1527,6 +1534,7 @@ function openPop(anchor, html, o = {}) {
     if (e.key === "Tab") closePop(false);
   });
   const first = el.querySelector('[aria-checked="true"]') || el.querySelector(".mi, [data-k]");
+  if (first && el.scrollHeight > el.clientHeight) el.scrollTop = Math.max(0, first.offsetTop + first.offsetHeight - el.clientHeight + 6);  // the current choice is in sight
   if (first && o.focus !== false) setTimeout(() => first.focus({preventScroll: true}), 0);
   return el;
 }
@@ -2631,7 +2639,7 @@ $("modelBtn").onclick = () => {
   openPop($("modelBtn"), `<div class="hd">${esc(T.modelHead)}</div>` + mi("auto", null, T.auto[0], T.auto[1], "", model === "auto")
     + ps.map(p => mi(p.id, null, p.title.replace(/^Vint /, ""), T.prof(p), "", model === p.id, p.default ? (T.lv[p.default] || [p.default])[0] : "")).join("")
     + sep() + mi("classic", null, T.classic[0], T.classic[1], "", model === "classic") + `<div class="hd" style="text-transform:none;letter-spacing:0;font-weight:400">${esc(T.modelNote)}</div>`,
-    {width: 340, onPick: k => { model = k; localStorage.setItem("vint.model", k); renderComposerBar(); input.focus(); }});
+    {width: 430, cls: "profiles", onPick: k => { model = k; localStorage.setItem("vint.model", k); renderComposerBar(); input.focus(); }});
 };
 $("optsBtn").onclick = () => {
   const fam = model !== "classic";
@@ -2806,12 +2814,13 @@ function renderMemory(loaded) {
     + (memory.enabled ? "" : `<div class="empty-state">${ic("lock")}${esc(M.off)}</div>`)
     + `<div class="field"><span class="tx"><b>${esc(M.use[0])}</b><span>${esc(M.use[1])}</span></span><div class="ctl"><button type="button" class="switch" role="switch" id="memUse" aria-checked="${!!prefs.useMemory}" aria-label="${esc(M.use[0])}"></button></div></div>`
     + `<div class="field"><span class="tx"><b>${esc(M.space[0])}</b><span>${esc(M.space[1])}</span></span><div class="ctl"><select class="input" id="memSpaceSel"><option value="">—</option>${spaces.map(s => `<option${prefs.memorySpace === s ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></div></div>`
-    + `<form class="field col" id="memAdd"><input class="input" id="memSpace" placeholder="${esc(M.spacePh)}" maxlength="60"><textarea class="input" id="memText" rows="2" maxlength="2000" placeholder="${esc(M.textPh)}"></textarea><div class="ctl"><button type="submit" class="btn primary">${ic("plus")}${esc(M.add)}</button></div></form>`
+    + `<form class="field col" id="memAdd"><input class="input" id="memSpace" placeholder="${esc(M.spacePh)}" maxlength="60"><textarea class="input" id="memText" rows="1" maxlength="2000" placeholder="${esc(M.textPh)}"></textarea><div class="ctl"><button type="submit" class="btn primary">${ic("plus")}${esc(M.add)}</button></div></form>`
     + (memory.items.length ? spaces.map(s => `<h2>${ic("layers", "ico-sm")}${esc(s)} <button type="button" class="btn ghost" data-delspace="${esc(s)}">${esc(M.delSpace)}</button></h2><div class="rows">${memory.items.filter(x => x.space === s).map(item).join("")}</div>`).join("")
       + `<p><button type="button" class="btn danger" id="memClear">${ic("trash")}${esc(M.clear)}</button></p>` : `<div class="empty-state">${ic("database")}${esc(M.empty)}</div>`)
     + (memory.path ? `<p class="muted" style="font-size:var(--fs-xs)">${esc(M.file(memory.path))}</p>` : "") + "</div>";
   $("memUse").onclick = e => { setPref("useMemory", !prefs.useMemory); e.currentTarget.setAttribute("aria-checked", String(!!prefs.useMemory)); };
   $("memSpaceSel").onchange = e => setPref("memorySpace", e.target.value);
+  $("memText").oninput = e => { const t = e.target; t.style.height = "34px"; if (t.scrollHeight > 34) t.style.height = Math.min(t.scrollHeight + 2, innerHeight * .4) + "px"; };
   $("memAdd").onsubmit = e => { e.preventDefault(); const t = $("memText").value.trim(); if (t) memoryOp({op: "add", text: t, space: $("memSpace").value.trim()}); };
   box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => memoryOp({op: "delete", id: b.dataset.del}));
   box.querySelectorAll("[data-delspace]").forEach(b => b.onclick = () => confirm(M.confirmSpace(b.dataset.delspace)) && memoryOp({op: "delete_space", space: b.dataset.delspace}));
