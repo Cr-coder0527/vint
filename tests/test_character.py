@@ -83,7 +83,10 @@ def test_the_still_images_are_the_drawing_of_today(tmp_path):
     for d in ("training", "vint/data"):
         os.makedirs(tmp_path / d)
     shutil.copy(os.path.join(root, "training", "character_assets.mjs"), tmp_path / "training")
-    shutil.copy(JS, tmp_path / "vint" / "data")
+    data = os.path.dirname(os.path.abspath(JS))
+    for f in os.listdir(data):
+        if f == "character.js" or f.startswith("cat-"):
+            shutil.copy(os.path.join(data, f), tmp_path / "vint" / "data")
     subprocess.run(["node", str(tmp_path / "training" / "character_assets.mjs")], check=True, timeout=60)
     made, kept = tmp_path / "assets" / "character", os.path.join(root, "assets", "character")
     assert sorted(os.listdir(made)) == sorted(os.listdir(kept))
@@ -92,6 +95,23 @@ def test_the_still_images_are_the_drawing_of_today(tmp_path):
         minidom.parseString(text)
         with open(os.path.join(kept, f), encoding="utf-8") as k:
             assert k.read() == text, f
+
+
+def test_every_picture_the_drawing_uses_is_shipped_and_served():
+    import re
+    from vint import web
+    with open(JS, encoding="utf-8") as f:
+        art = json.loads(re.search(r"/\* ART \*/(.*?)/\* END \*/", f.read(), re.S).group(1))
+    assert set(art) == {"tail", "body", "ear-l", "ear-r", "head", "paw-l", "paw-r"}
+    for name in art:
+        for file in (f"cat-{name}.webp", f"cat-night-{name}.webp"):  # lit for the light page, and for the dark one
+            path = os.path.join(os.path.dirname(web.CHARACTER), file)
+            with open(path, "rb") as f:
+                head = f.read(12)
+            assert head[:4] == b"RIFF" and head[8:] == b"WEBP" and os.path.getsize(path) < 40_000
+            assert web.CAT.fullmatch("/" + file)
+    for bad in ("/cat-../../secrets.json", "/cat-x.webp", "/cat-head.webp/..", "/cat-head.webp\n"):
+        assert not web.CAT.fullmatch(bad)
 
 
 @pytest.mark.parametrize("level,dots", [("very_likely", "●●●"), ("likely", "●●○"), ("possible", "●○○"), ("insufficient", "○○○"), ("confirmed", "◠◠◠")])

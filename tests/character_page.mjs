@@ -16,9 +16,18 @@ const ask = async q => {
 const now = () => p.run(() => ({pose: document.querySelector("#vint svg").dataset.v, says: document.getElementById("says").textContent, spoken: document.getElementById("says").classList.contains("on"),
   face: (document.querySelector(".msg.assistant:last-child .a-head svg") || {dataset: {}}).dataset.v}));
 
+// it climbs from behind the edge, once; then it is moved with the composer and lands there
+check("it arrives by climbing on the edge", await p.run(() => document.querySelector("#vint svg").dataset.act) === "enter");
+await p.until(() => !document.querySelector("#vint svg").dataset.act, 5000);
+const edge = () => p.run(() => { const paw = document.querySelector("#vint .v-paw-l").getBoundingClientRect(), bar = document.getElementById("composer").getBoundingClientRect(), text = input.getBoundingClientRect();
+  return {over: paw.top < bar.top && paw.bottom > bar.top + 4, free: paw.bottom <= text.top + parseFloat(getComputedStyle(input).paddingTop) + 4}; });
+let e = await edge();
+check("its paws hang over the edge, above the text", e.over && e.free, e);
 let s = await now();
 check("at home it sits on the input and waits", s.pose === "idle" && !s.spoken && await p.run(() => !!document.querySelector("#homeSlot #vint")), s);
 await ask("combien d'hôtes dans un /26 ?");
+e = await edge();
+check("in a conversation too", e.over && e.free, e);
 s = await now();
 check("computed twice: sure, beside the answer too", s.pose === "sure" && s.face === "sure" && /recalculé/.test(s.says), s);
 await ask("je veux tout bloquer sauf https avec ufw, donne les commandes");
@@ -54,6 +63,7 @@ const moving = () => p.run(() => { document.querySelector("#vint svg").dataset.v
 check("it moves while it thinks", await moving() > 0);
 await p.run(() => { document.documentElement.dataset.motion = "reduce"; });
 check("reduced motion: nothing moves", await moving() === 0);
+check("reduced motion: nothing starts on its own either", await p.run(() => { show("home"); show("thread"); return !document.querySelector("#vint svg").dataset.act; }));
 await p.run(() => { setPref("companion", false); vint.show(); });
 check("the setting hides it", await p.run(() => document.getElementById("vint").getBoundingClientRect().width === 0));
 await p.run(() => { setPref("companion", true); vint.show(); });
