@@ -74,6 +74,14 @@ const box = await p.run(() => { const r = x => { const b = x.getBoundingClientRe
   return {home: !!document.querySelector("#homeSlot #vint"), says: r(says), cat: r($("vint")), above: [...document.querySelectorAll("#homeSlot, #home h1, #home p, h1, h2")].filter(x => x.offsetParent && !x.contains(says)).map(r), wide: document.documentElement.scrollWidth}; });
 const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
 check("on a phone its words cover neither the title nor the cat", box.home && box.says[2] - box.says[0] > 60 && box.says[2] <= 390 && box.wide <= 390 && !box.above.some(x => hit(x, box.says)) && !hit(box.cat, box.says), box);
+// ------------------------------------------------------------------ an imported file
+const safe = await p.run(() => {
+  const bad = '<b class="trap">x</b>';
+  const list = plainData([{id: `i"><b class="trap">x</b>`, title: "l'essai <b>", messages: [{role: "user", text: "a < b"}, {role: "assistant", segs: [{text: "ok"}], delib: {votes: [["x", bad], [bad, 2]]}, fam: {status: "ok", n: bad, level: bad}}]}]);
+  convs.push(...list); const c = convs[convs.length - 1]; current = c.id; show("thread"); renderThread && renderThread();
+  return {trap: document.querySelectorAll(".trap").length, title: c.title, text: c.messages[0].text, shown: document.querySelectorAll(".msg").length};
+});
+check("an imported file puts no tag in the page, and keeps its texts", safe.trap === 0 && safe.title === "l'essai <b>" && safe.text === "a < b" && safe.shown >= 2, safe);
 check("no error in the page", p.errors.length === 0, p.errors);
 if (process.argv[3]) await p.shot(process.argv[3]);
 await p.close();

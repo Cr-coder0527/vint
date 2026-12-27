@@ -124,6 +124,9 @@ def lines(subject, question, lang):
             risk = RISK[e["Risk"]][k]
             both = (f"- Depuis Internet : {net_fr} (risque {risk}).\n- Sur ton réseau local : {lan_fr}." if fr else f"- From the internet: {net_en} ({risk} risk).\n- On your local network: {lan_en}.")
             out.append((f"{head}{said}\n{both}", "INFERRED", e["ID"]))
+        if "key" in subject.lost and e.get("Protocol") == "ssh":
+            out.append((("Sans les clés, il ne reste que le mot de passe, la protection la plus faible des deux. Pour voir ce que le serveur accepte : `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`." if fr else
+                         "Without the keys, only the password is left, the weaker of the two. To see what the server accepts: `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`."), "INFERRED", e["ID"]))
         worst = of(e, place or "internet", subject.guards)
         if worst != "yes":
             out.append(((("Pourquoi : " if fr else "Why: ") + e["Why"]["FR" if fr else "EN"]), "RETRIEVED_FACT", e["ID"]))

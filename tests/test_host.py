@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import random
+import re
 
 import pytest
 
@@ -343,3 +344,111 @@ def test_two_services_two_places_and_the_latest_word_wins():
     t = ask("is it safe to leave redis behind a vpn and mysql open to the internet?", lang="en").text
     assert "**Redis** — **Yes**" in t and "**MySQL / MariaDB** — **No**" in t
     assert ask("redis derrière un vpn, c'est ok ?", "maintenant il est ouvert sur internet", "c'est ok ?").text.startswith("**Non**")
+
+
+# ------------------------------------------------------------------ what a rule must not misread
+def opened(q, lang="fr", *before):
+    """{(port, proto)} a stranger gets in on, among the ports tried, once the commands of the answer are applied."""
+    r = ask(*before, q, lang=lang)
+    assert r is not None and r.value, (q, r and r.text)
+    decide = wall.simulate(r.data["tool"], r.value)
+    return {(p, k) for p in (22, 53, 80, 123, 443, 2222, 3306, 6379, 8443, 51820) for k in ("tcp", "udp") if decide(p, k, wall.STRANGER)}
+
+
+@pytest.mark.parametrize("q, ports", [
+    ("Bloque tout sauf SSH et 51820/udp avec ufw", {(22, "tcp"), (51820, "udp")}), ("Bloque tout sauf 51820/udp et SSH avec iptables", {(22, "tcp"), (51820, "udp")}),
+    ("Bloque tout sauf SSH et 51820 en UDP avec nftables", {(22, "tcp"), (51820, "udp")}), ("Bloque tout sauf les ports udp 53 et 123", {(53, "udp"), (123, "udp")}),
+    ("Bloque tout sauf 53 et 123 en udp et 443 en tcp", {(53, "udp"), (123, "udp"), (443, "tcp")}), ("Bloque tout sauf 53/tcp et 53/udp", {(53, "tcp"), (53, "udp")}),
+    ("Bloque tout sauf 53 en tcp et udp avec firewalld", {(53, "tcp"), (53, "udp")}), ("Bloque tout sauf 80, 443 et 123", {(80, "tcp"), (443, "tcp"), (123, "udp")}),
+    ("Block everything except ssh and 51820/udp with ufw", {(22, "tcp"), (51820, "udp")}),
+])
+def test_a_protocol_belongs_to_the_port_it_is_said_of(q, ports):
+    assert opened(q, "en" if q.startswith("Block ") else "fr") == ports
+
+
+@pytest.mark.parametrize("tool", ["ufw", "iptables", "nftables", "firewalld", "windows"])
+@pytest.mark.parametrize("q", ["Autorise SSH pour tout le monde sauf 192.0.2.10 avec {}", "Autorise ssh mais pas depuis 192.0.2.10 avec {}", "Comment autoriser SSH sauf depuis 192.0.2.10 avec {} ?"])
+def test_the_address_after_except_is_the_one_kept_out(q, tool):
+    r = ask(q.format(tool))
+    decide = wall.simulate(tool, r.value)
+    assert decide(22, "tcp", "192.0.2.10") is False and decide(22, "tcp", wall.STRANGER) is True, r.text
+
+
+def test_one_address_out_of_a_network_let_in():
+    decide = wall.simulate("ufw", ask("Autorise ssh depuis 10.0.0.0/8 sauf 10.0.0.5 avec ufw").value)
+    assert decide(22, "tcp", "10.0.0.9") and decide(22, "tcp", "10.0.0.5") is False and not decide(22, "tcp", wall.STRANGER)
+    for q in ("Bloque tout depuis 10.0.0.5 sauf ssh", "bloque ssh pour 10.0.0.0/8 sauf 10.0.0.5"):
+        assert ask(q).status == "clarify"
+
+
+@pytest.mark.parametrize("q, allows", [("Avec ufw, comment ne plus autoriser le port 3306 ?", False), ("je ne veux plus autoriser mysql avec ufw", False), ("comment ne plus bloquer le port 3306 avec ufw ?", True), ("n'autorise pas mysql", False)])
+def test_no_longer_undoes_what_the_verb_says(q, allows):
+    r = ask(q)
+    assert bool(wall.simulate("ufw", r.value)(3306, "tcp", wall.STRANGER)) is allows, r.text
+
+
+def test_no_longer_anything_but():
+    assert opened("N'autorise plus que ssh avec ufw") == {(22, "tcp")} and opened("Ne laisse plus passer que ssh et https") == {(22, "tcp"), (443, "tcp")}
+
+
+@pytest.mark.parametrize("q", ["Autorise MySQL uniquement en local avec ufw", "Comment ouvrir Redis en local avec ufw ?", "autorise redis uniquement sur localhost avec ufw", "autorise mysql seulement pour cette machine uniquement"])
+def test_locally_is_never_opened_to_everyone(q):
+    r = ask(q)
+    port = 3306 if "mysql" in q.lower() else 6379
+    rules = "\n".join(re.findall(r"(?m)^sudo ufw .*$", r.text))
+    assert "127.0.0.1" in r.text and f"allow {port}/tcp" not in rules.replace("delete allow", "") and not wall.simulate("ufw", rules)(port, "tcp", wall.STRANGER), r.text
+
+
+def test_at_home_is_the_home_network():
+    assert "from 192.168.1.0/24" in ask("autorise mysql uniquement chez moi").value
+
+
+@pytest.mark.parametrize("q, n", [("Comment ouvrir SSH et fermer le port 65536 avec ufw ?", "65536"), ("Comment bloquer le port 0/udp avec ufw ?", "0")])
+def test_a_port_that_does_not_exist_is_named(q, n):
+    r = ask(q)
+    assert r.status == "clarify" and f"port {n}" in r.text and "sudo" not in r.text
+
+
+def test_every_port_told_earlier_is_kept():
+    told = ("J'utilise SSH sur le port 2222", "J'utilise HTTPS sur le port 8443")
+    for q in ("Bloque tout sauf HTTPS et SSH avec ufw", "Bloque tout sauf SSH et HTTPS avec ufw", "Bonjour, je voudrais maintenant que tu bloques tout sauf SSH et HTTPS sur mon serveur avec ufw s'il te plaît"):
+        assert opened(q, "fr", *told) == {(8443, "tcp"), (2222, "tcp")}
+        assert opened(q, "fr", *told[::-1]) == {(8443, "tcp"), (2222, "tcp")}
+    r = ask(told[0], "Bloque tout sauf https avec ufw")
+    assert "SSH (2222)" in r.text and r.data["careful"]
+    assert not ask(told[0], "Bloque tout sauf 2222 et 443 avec ufw").data["careful"]
+
+
+def test_a_greeting_is_no_service():
+    assert opened("Bonjour, bloque tout sauf ssh avec ufw") == {(22, "tcp")} and [s.id for s in subject.read("Bonjour, mon redis est ouvert").services] == ["redis"]
+    assert [s.port for s in subject.read("c'est quoi le service bonjour ?").services] == [5353]
+
+
+def test_what_is_already_allowed_is_said():
+    for tool, look in (("ufw", "status numbered"), ("firewalld", "--list-all"), ("iptables", "--line-numbers")):
+        assert look in ask(f"Bloque tout sauf ssh avec {tool}").text and "je ne les vois pas" in ask(f"Bloque tout sauf ssh avec {tool}").text
+
+
+@pytest.mark.parametrize("q, first", [
+    ("VNC derrière un VPN mais aussi ouvert sur Internet, c'est sûr ?", "**Non**"), ("Est-ce grave si Redis est accessible via un VPN et aussi sur Internet ?", "**Oui**"),
+    ("VNC derrière un VPN, c'est sûr ?", "**Oui**"), ("VNC derrière un VPN et pas ouvert sur Internet, c'est sûr ?", "**Oui**"), ("j'accède à VNC depuis internet par un vpn, c'est sûr ?", "**Oui**"),
+])
+def test_one_open_door_is_enough(q, first):
+    assert ask(q).text.startswith(first), ask(q).text[:160]
+
+
+def test_keys_that_are_gone_protect_nothing():
+    t = ask("Mon serveur SSH n'accepte plus les connexions par clé sur Internet, c'est grave ?").text
+    assert "Sans les clés" in t and "avec la connexion par clé" not in t
+
+
+@pytest.mark.parametrize("told, q, said", [
+    ("Mon PC est en 192.168.1.5 et mon imprimante en 192.168.1.42", "Quelle est l'adresse IP de mon imprimante ?", "192.168.1.42"),
+    ("Mon PC est en 192.168.1.5 et mon imprimante en 192.168.1.42", "Quelle est l'adresse IP de mon PC ?", "192.168.1.5"),
+    ("Mon serveur Ubuntu 22.04 fait tourner nginx 1.24.0", "Quelle version de nginx j'utilise ?", "1.24.0"),
+    ("J'ai nginx et redis 7.2 sur mon serveur", "Quelle version de redis j'utilise ?", "7.2"),
+    ("J'ai nginx et redis 7.2 sur mon serveur", "Quelle version de nginx j'utilise ?", None),
+])
+def test_each_thing_keeps_its_own_value(told, q, said):
+    t = ask(told, q).text
+    assert t.startswith(f"**{said}**") if said else "7.2" not in t, t[:160]

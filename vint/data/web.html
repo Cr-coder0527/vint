@@ -1076,6 +1076,16 @@ const MARK = (cls = "") => `<svg${cls ? ` class="${cls}"` : ""} viewBox="12 6 40
 
 // ================================================================== small helpers
 const $ = id => document.getElementById(id);
+// A file to import was written by anyone. Its texts are escaped where they are shown; everything else (a count, an id, a
+// state) goes into the page as it is, so it may hold no character that opens a tag or closes an attribute.
+const FREE_TEXT = /^(?:text|shown|think|title|name|label|question|excerpt|quote|note|result|source|doc|content|src|raw)$/;
+function plainData(v, key = "", depth = 0) {
+  if (depth > 40) return null;
+  if (typeof v === "string") return FREE_TEXT.test(key) ? v : v.replace(/[<>"`]/g, "");
+  if (Array.isArray(v)) return v.map(x => plainData(x, key, depth + 1));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [k.replace(/[<>"`]/g, ""), plainData(x, k, depth + 1)]));
+  return v;
+}
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fold = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const num = n => n.toLocaleString(FR ? "fr-FR" : "en-US");
@@ -1834,7 +1844,7 @@ function assistantHTML(m, live, idx) {
   if (live) html += liveHTML(m);
   else if (m.delib && m.delib.votes) {
     const votes = m.delib.votes, total = votes.reduce((a, v) => a + v[1], 0);
-    html += `<details class="think"><summary>${ic("brain", "ico-sm")}${esc(T.live.delib(total - 1, total).split("…")[0])} · ${total} · ${votes.length ? votes[0][1] : 0}</summary><div class="content">${votes.map(([c, n]) => `${esc(c || "…")} × ${n}`).join("\n")}</div></details>`;
+    html += `<details class="think"><summary>${ic("brain", "ico-sm")}${esc(T.live.delib(total - 1, total).split("…")[0])} · ${esc(total)} · ${esc(votes.length ? votes[0][1] : 0)}</summary><div class="content">${votes.map(([c, n]) => `${esc(c || "…")} × ${esc(n)}`).join("\n")}</div></details>`;
   }
   const diag = segs.find(s => s && s.diagnosis);
   if (diag && !live) html += diagState(diag);
@@ -2895,12 +2905,12 @@ function openSettings(tab = "general") {
     if (el.matches("[data-import]")) {
       try {
         const j = JSON.parse(await el.files[0].text());
-        const list = Array.isArray(j) ? j : j.conversations;
+        const list = plainData(Array.isArray(j) ? j : j.conversations);
         if (!Array.isArray(list) || !list.every(c => c && c.id && Array.isArray(c.messages))) throw new Error("bad");
         const have = new Set(convs.map(c => c.id));
         const fresh = list.filter(c => !have.has(c.id));
         convs.push(...fresh);
-        if (Array.isArray(j.atlas)) { const ha = new Set(atlasDocs.map(x => x.id)); atlasDocs.push(...j.atlas.filter(x => x && x.id && !ha.has(x.id))); saveAtlas(); }
+        if (Array.isArray(j.atlas)) { const ha = new Set(atlasDocs.map(x => x.id)); atlasDocs.push(...plainData(j.atlas).filter(x => x && x.id && !ha.has(x.id))); saveAtlas(); }
         save(); renderList(); toast(T.set.imported(fresh.length)); showTab("data");
       } catch (err) { toast(T.set.badImport, "alert"); }
       return;

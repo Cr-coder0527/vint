@@ -97,6 +97,7 @@ def answer_once(brain, tools, history, q, model="auto", level=None, online=False
     conversation when `history` was shortened for the model. `shorten(history)`: what Vint's own model can hold of
     it; an open model gets the conversation whole. Returns (choice, analysis, Result)."""
     t0 = time.perf_counter()
+    limited, over = max_time, lambda: max(0.1, limited - (time.perf_counter() - t0))  # one limit for the whole answer
     model = getattr(model, "id", model)
     watch.tell("calculating")
     problem = reasoning.exercise(q, history if memory is None else memory, tools, mode)
@@ -120,8 +121,6 @@ def answer_once(brain, tools, history, q, model="auto", level=None, online=False
             limit, began = max_time or choice.profile.max_time, time.perf_counter()
             read = described(brain, choice, q, tools, problem, events["printer_for"]() if events.get("printer_for") else None, time.time() + limit - (time.perf_counter() - t0) if limit else None, spent)
             reading = time.perf_counter() - began
-            if max_time:
-                max_time = max(0.1, max_time - (time.perf_counter() - t0))  # one limit for the whole answer
             if read is not None:
                 problem, about = read, read.knowledge
     if problem is not None:
@@ -129,7 +128,7 @@ def answer_once(brain, tools, history, q, model="auto", level=None, online=False
     if on_choice and not told:
         on_choice(choice)
     research = research_for(about, analysis, choice, online, tools, mode, on_step=on_step) if about else None
-    res = reasoning.respond(brain, tools, history, q, choice.profile, choice.level, max_time=max_time,
+    res = reasoning.respond(brain, tools, history, q, choice.profile, choice.level, max_time=over() if max_time else max_time,
                             hard_deadline=bool(max_time), mode=mode, research=research, problem=problem, **events)
     res.engine, res.read, res.reading = engine, spent, reading
     if problem is not None:

@@ -54,7 +54,7 @@ def _ufw(p):
     out = ["sudo ufw default deny incoming", "sudo ufw default allow outgoing"] if p.refuse_rest else []
     limited = {(r.port, r.proto) for r in p.rules if r.allow and r.source}
     for r in p.rules:
-        if not r.allow and (r.port, r.proto) in limited:
+        if not r.allow and not r.source and (r.port, r.proto) in limited:
             # never "deny" here: ufw would put it in the place of an older "allow", ahead of the line that lets the
             # source in, and cut it off. Without its "allow", the port is refused by default.
             out.append(f"sudo ufw delete allow {r.port}/{r.proto}")

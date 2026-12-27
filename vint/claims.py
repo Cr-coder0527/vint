@@ -378,6 +378,39 @@ def _opposite(claim, passage_text):
     return None
 
 
+# two words that a sentence sets against each other. Which one goes with which is what it says: "bloque les connexions
+# entrantes et autorise les sortantes" has every word of the opposite rule
+AXES = [(r"autoris\w*|accept\w*|laiss\w*|permet\w*|permit\w*|allow\w*|lets?", r"bloqu\w*|refus\w*|interdi\w*|rejet\w*|block\w*|den(?:y|ies|ied)|drops?|reject\w*"),
+        (r"entrante?s?|inbound|incoming|ingress", r"sortante?s?|outbound|outgoing|egress"), (r"prive\w*|private", r"publi\w+"), (r"clients?", r"serveurs?|servers?"),
+        (r"envoi\w*|envoy\w*|sends?|sent|emet\w*", r"recoi\w*|recev\w*|recu\w*|receiv\w*"), (r"sources?", r"destinations?"), (r"montante?s?|uplink|upload\w*", r"descendante?s?|downlink|download\w*"),
+        (r"minim\w*", r"maxim\w*"), (r"rapide\w*|fast\w*", r"lente?\w*|slow\w*"), (r"premiere?s?|first", r"derniere?s?|last")]
+AXES = [tuple(re.compile(rf"\b(?:{x})\b") for x in pair) for pair in AXES]
+CLAUSE = re.compile(r"[,;:.]|\b(?:et|and|mais|but|tandis que|alors que|while|whereas|puis|then|ou|or)\b")
+
+
+def _bound(text):
+    """{(axis, axis): the pairs of sides that a clause puts together}. A clause that denies, or that names both sides, says nothing sure."""
+    out = {}
+    for part in CLAUSE.split(re.sub(r"['’]", " ", fold(text))):
+        if NEGATED.search(part):
+            continue
+        sides = {i: 0 if a.search(part) else 1 for i, (a, b) in enumerate(AXES) if bool(a.search(part)) != bool(b.search(part))}
+        for i in sides:
+            for j in sides:
+                if i < j:
+                    out.setdefault((i, j), set()).add((sides[i], sides[j]))
+    return out
+
+
+def _crossed(claim, passage_text):
+    """Whether a claim puts together what the passage sets apart: it lets in what the passage refuses, with the same words."""
+    said = _bound(claim)
+    if not said:
+        return False
+    there = _bound(passage_text)
+    return any((a, b) not in there[k] and ((a, 1 - b) in there[k] or (1 - a, b) in there[k]) for k, pairs in said.items() if k in there for a, b in pairs)
+
+
 MEASURE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(bits?|octets?|bytes?|ms|millisecondes?|milliseconds?)\b", re.I)
 
 
@@ -627,7 +660,7 @@ def check_answer(text, understanding, passages=(), rfcs=None, known=None, questi
         best, label, seen = 0.0, None, []
         for lab, title, ptext in passages:
             s = _support(c, ptext, title, given)
-            turned = s >= 0.62 and s > best and (_negates(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared)))
+            turned = s >= 0.62 and s > best and (_negates(c, ptext) or _crossed(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared)))
             if turned:
                 s = 0.5  # the words are there, not what the claim says with them
             if s >= 0.38 and not turned:  # nor can that passage be its proof

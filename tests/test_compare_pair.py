@@ -162,3 +162,12 @@ def test_a_high_ping_is_a_slowness_complaint():
     slow = re.compile(topics.SUBJECTS["slow"])
     assert slow.search(fold("Pourquoi mon ping est élevé ?")) and slow.search(fold("high ping in games"))
     assert not slow.search(fold("le ping de 8.8.8.8 est de 12 ms")) and not slow.search(fold("un flag est mis"))
+
+
+def test_a_rule_turned_around_is_no_proof():
+    from vint.claims import _crossed
+    source = "Le pare-feu bloque les connexions entrantes et autorise les connexions sortantes."
+    assert _crossed("Le pare-feu autorise les connexions entrantes et bloque les connexions sortantes.", source)
+    assert _crossed("The server sends the request and the client receives it.", "The client sends the request, which the server receives.")
+    for right in ("Le pare-feu bloque les connexions entrantes.", "Les connexions entrantes sont refusées, les sortantes acceptées.", "Le pare-feu protège les connexions entrantes."):
+        assert not _crossed(right, source), right

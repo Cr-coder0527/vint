@@ -61,6 +61,15 @@ def why(res, first, then, lang):
             f"hand-over: {first.title} answered first, but {said}; {then.title} takes the question")
 
 
+def contradicted(res):
+    """Whether a tool or a document says the opposite of something in the answer shown."""
+    t = res.tries[res.kept] if getattr(res, "tries", None) and res.kept is not None and res.kept < len(res.tries) else None
+    if t is None:
+        return False
+    return bool(t.report is not None and t.report.hard or t.check is not None and t.check.counts["contradicted"])
+
+
 def better(first, then):
-    """The answer to show. The open model's, unless it has none while the first one has something from the documents."""
-    return first if then.status == "no_answer" or then.status == "cannot_confirm" and first.status == "sourced" else then
+    """The answer to show. The open model's, unless it has none, or a source says the opposite of it, while the first
+    one is made of passages from the documents."""
+    return first if then.status == "no_answer" or first.status == "sourced" and (then.status == "cannot_confirm" or contradicted(then)) else then

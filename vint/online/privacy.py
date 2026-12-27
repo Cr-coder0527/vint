@@ -144,6 +144,11 @@ CLITICS = {"ce", "il", "ils", "elle", "elles", "on", "t", "je", "tu", "nous", "v
            "lui", "leur", "y", "en"}
 
 
+# what comes right before a quoted word and makes it the user's own: a password, an account, the name of a machine
+NAMES_IT = re.compile(r"(?:[=:]|\b(?:password|passwd|passphrase|mots? de passe|mdp|secret|token|jeton|cle|key|login|username|user|utilisateur|identifiants?|compte|account|ssid|hostname|"
+                      r"nomm\w+|named|appel\w+|called|s'appelle)(?: (?:est|is|etait|was))?)\s*$")
+
+
 def public_terms(question, tools, k=6):
     """The words of a question that may be searched on the Internet, in its order:
     those of the public vocabulary shipped with Vint (Multihoming, All-Active, VXLAN,
@@ -155,13 +160,20 @@ def public_terms(question, tools, k=6):
     from vint.cli import STOP
     vocab = _vocabulary(tools)
     out, seen = [], set()
+    question = re.sub(r"\[secret[^\]]*\]", " ", redact.redact(question)[0])  # what names a secret is next to it: taken out before anything is picked
+
+    def public(t):  # a name the references know, or a plain word: SRV-PROD01, client42 and 9.6p1 name something of the user's
+        return all(fold(x) in vocab or re.fullmatch(r"[^\W\d_]{2,}\+*", x) for x in t.split())
+    left = []
     for m in QUOTED_TERM.finditer(question):
         t = (m.group(1) or m.group(2)).strip()
-        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t)
-        if re.fullmatch(r"[\w+./ -]{2,40}", t) and fold(t) not in seen and not private:  # quoted, but an address, a host or a path stays here
+        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t) or NAMES_IT.search(fold(question[:m.start()]))
+        if re.fullmatch(r"[\w+./ -]{2,40}", t) and fold(t) not in seen and not private and public(t):
             out.append(t)
             seen.add(fold(t))
-    plain = QUOTED_TERM.sub(" ", CVE_RE.sub(" ", RFC_RE.sub(" ", question)))
+        elif not private:
+            left.append(t)  # its public words may still go: "OpenSSH 9.6p1" is a question about OpenSSH
+    plain = " ".join([QUOTED_TERM.sub(" ", CVE_RE.sub(" ", RFC_RE.sub(" ", question))), *left])
     for m in WORD.finditer(plain):
         t, f = m.group(0), fold(m.group(0))
         before = plain[m.start() - 1] if m.start() else " "

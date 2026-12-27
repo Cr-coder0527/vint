@@ -26,10 +26,15 @@ VERBS = (OPEN.split("|\\b(?:seule")[0], SHUT, LIMIT)
 EXCEPT = r"\b(?:sauf|a part|excepte|hormis|except(?: for)?|but not|other than|apart from|unless|mais pas|but)\b"
 REST = r"\b(?:tout(?! le monde)(?!es? les (?:ports|adresses|ips?))|tous|toutes?|le reste|les autres|everything|anything|all|the rest|every)\b"
 EVERYONE = r"\b(?:tout le monde|n'importe (?:qui|ou)|toutes? les? (?:adresses|ips?|monde)|everyone|everybody|anyone|anybody|anywhere|the world)\b"
-ONLY = r"\b(?:seule?s?|seulement|uniquement|juste|exclusivement|only|just|exclusively|nothing but)\b|\b(?:n'|ne )(?:\w+ )?(?:laiss\w+|autoris\w+|accept\w+|gard\w+|ouvr\w+)(?: (?:passer|entrer|ouverts?))? que\b|\bque\b(?= (?:depuis|a |aux? |pour |par |de(?:puis)? ))"
+ONLY = r"\b(?:seule?s?|seulement|uniquement|juste|exclusivement|only|just|exclusively|nothing but)\b|\b(?:n'|ne )(?:\w+ )?(?:laiss\w+|autoris\w+|accept\w+|gard\w+|ouvr\w+)(?: plus)?(?: (?:passer|entrer|ouverts?))? que\b|\bque\b(?= (?:depuis|a |aux? |pour |par |de(?:puis)? ))"
 NEGATED = r"\b(?:n'|ne )\s?\w+ pas\b|\bne pas\b|\bdo(?:n't| not)\b|\bjamais\b|\bnever\b"
+NO_LONGER = r"\b(?:n'|ne )\s?\w+ plus\b|\bne plus\b|\bno longer\b|\bnot [^.?!,;]{0,20}any ?more\b"  # what is in place is to be undone
 FROM = r"\b(?:depuis|from|pour|for|a|aux?|to|par|by|de|venant de|coming from)\b"
 MY_LAN = r"\b(?:(?:mon |le |my |the |notre |our )?(?:reseau (?:local|interne|prive|de la maison|du bureau)|lan|local network|home network|private network|office network|internal network))\b"
+# "en local" is this machine for one, the home network for another; "chez moi" is a network when it is said to be the only one
+LOCALLY = r"\b(?:en local|localement|locally|local (?:only|access|connections?|use)|for local|acces local)\b"
+HERE = r"\b(?:localhost|loopback|(?:cette|la|ma) machine (?:seulement|uniquement|elle-meme)|this machine only|the machine itself)\b"
+AT_HOME = r"\b(?:chez (?:moi|nous)|a la maison|au bureau|at home|at the office)\b"
 MY_OWN = r"\b(?:mon|ma|my) (?:propre |own )?(?:adresse(?: ip)?|ip(?: address)?)\b"
 ADDRESS = re.compile(r"(?<![\w.:])(\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?)(?![\w/]|\.\d)")
 SIX = re.compile(r"(?<![\w.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:/\d{1,3})?")
@@ -52,7 +57,7 @@ contre cote d dans de debian depuis des deux dis dit dois doit doivent donc donn
 fait fasse faut fedora fois hello help hey il ils ip je juste l la laisse le les lignes ligne linux machine machines maison me merci mes mets mettre mint moi mon monde ne ni nom nos notre nous on ou ouvert ouverte ouverts ouvertes
 par parefeu pare feu passer pc personne peut peux plait pls plus port ports possible pour pourrais pouvoir protocole proxmox puis qu que quelle quelles quels quel qui raspberry reste rester restent rhel regle regles reseau
 s sa salut serveur serveurs service services ses seul seule seuls si sil soit soient son sont souhaite sous sudo sur sous stp svp systeme t ta te tes toi ton tout toute toutes tous trafic tu ubuntu un une utilise utilisant uniquement seulement exclusivement
-va vers_ veut veux via vint voila voudrais vous vps y acces adresse adresses administration admin distant distance dedie ecoute ecoutent entree entrees venant local centos rocky alma almalinux linux arch bash terminal shell ssh_
+va vers_ veut veux via vint voila voudrais vous vps y acces adresse adresses administration admin distant distance dedie ecoute ecoutent entree entrees venant centos rocky alma almalinux linux arch bash terminal shell ssh_
 able access add address addresses all allowed also am an and another any anybody anyone are at available be block box_ by can change chain cloud coming command commands connection connections could default_ do does
 dont each every everyone everything exact exactly except follow following for from get give go good have hello hey hi home host how i id if in inbound incoming input is it its just keep like line lines machine make
 me my need new no now of ok okay old on one only open or our out_ please port ports protocol remote remotely rest rule rules running s server servers service services set setup shell should show so
@@ -68,6 +73,9 @@ class Unclear:
     words: list = field(default_factory=list)
     address: bool = False  # "only from my address": which one is not said
     tool: str = "ufw"
+    local: list = field(default_factory=list)  # services asked for "en local": from this machine, or from the network?
+    here: bool = False  # "sur localhost": this machine, no doubt about it
+    no_port: list = field(default_factory=list)  # numbers no port has: 0, 65536
 
 
 @dataclass
@@ -96,6 +104,9 @@ def _clauses(f):
         verbs = re.sub(STANDS, " ", part)
         c = Clause(part, bool(re.search(OPEN, verbs)), bool(re.search(SHUT, verbs)), bool(re.search(LIMIT, verbs)))
         if re.match(r"(?:(?:mais|but|et|and) )?(?:surtout |certainly )?(?:pas|not)\b", part) and not (c.opens or c.shuts or c.limits):
+            if out and re.search(f"{MY_LAN}|{ADDRESS.pattern}", part) and not sub.services(part):  # "mais pas depuis 192.0.2.9": an exception to what precedes
+                out[-1].text += " sauf " + re.sub(r"^.*?\b(?:pas|not)\b", "", part)
+                continue
             c.not_these = True
             out.append(c)
         elif c.opens or c.shuts or c.limits or not out or out[-1].not_these:
@@ -127,7 +138,7 @@ def _by_source(c):
 def left_over(text):
     """The words of a clause that are neither a verb, a service, a port, an address nor a word that changes nothing."""
     rest = ADDRESS.sub(" ", text)
-    for p in (MY_LAN, MY_OWN, EVERYONE, NEGATED, STANDS, *VERBS, ONLY, EXCEPT, WALL):
+    for p in (MY_LAN, MY_OWN, EVERYONE, NEGATED, NO_LONGER, STANDS, *VERBS, ONLY, EXCEPT, WALL, r"\b(?:serveur|machine|poste|pc) locale?\b|\blocal (?:server|machine|pc)\b"):
         rest = re.sub(p, " ", rest)
     rest = sub.without_names(rest)
     rest = re.sub(r"\bports?\s+(?:tcp |udp )?\d{1,5}(?:\s*/\s*(?:tcp|udp))?", " ", rest)
@@ -142,27 +153,63 @@ def left_over(text):
     return out
 
 
+BESIDE = re.compile(r"(?<![\w./:-])(\d{1,5})\s*/\s*((?:tcp|udp)(?:\s*(?:/|,|\+|&|\bet\b|\band\b)\s*(?:tcp|udp)\b)*)\b")
+SPOKEN = re.compile(r"\b(?:tcp|udp)\b(?:\s*(?:/|,|\+|&|\bet\b|\band\b|\bou\b|\bor\b)\s*(?:en |in |over )?(?:tcp|udp)\b)*")
+
+
+def _protocols(text, found):
+    """{port: the protocols the clause gives it}. Written on a number ("51820/udp"), a protocol is that port's alone.
+    Spoken, it is said of the ports before it ("53 et 123 en udp"), or after it when it comes first ("udp 53 et 123").
+    A service known by its name keeps its own when it does not exist on the one spoken: "SSH et 51820 en udp"."""
+    said = {}
+    for m in BESIDE.finditer(text):
+        said.setdefault(int(m.group(1)), []).extend(re.findall(r"tcp|udp", m.group(2)))
+    spoken = [(m.start(), sorted(set(re.findall(r"tcp|udp", m.group(0))))) for m in SPOKEN.finditer(BESIDE.sub(lambda m: " " * len(m.group(0)), text))]
+    if not spoken:
+        return said
+    where = {s.port: m.start() if s.said_port and (m := re.search(rf"(?<!\d){s.port}(?!\d)", text[s.pos:])) else 0 for s in found}  # "port udp 53": the number, not the word
+    at_ = lambda s: s.pos + where[s.port]  # noqa: E731
+    first = not any(at_(s) < spoken[0][0] for s in found)
+    for i, (at, kinds) in enumerate(spoken):
+        a, b = (at, spoken[i + 1][0] if i + 1 < len(spoken) else len(text)) if first else (spoken[i - 1][0] if i else -1, at)
+        group = [s for s in found if a <= at_(s) < b and s.port not in said]
+        for s in group:
+            has = {"tcp": s.entry["Ports"] or [], "udp": s.entry["UDP"] or []} if s.entry and not s.said_port else {}
+            known = [k for k in kinds if not has or s.port in has[k]]
+            if known or len(found) == 1:
+                said[s.port] = known or kinds
+    return said
+
+
 def _ports(text):
-    """The services and ports of one clause, bare numbers included ("sauf 80 et 443")."""
+    """The services and ports of one clause, bare numbers included ("sauf 80 et 443"), one for each protocol."""
     found = [s for s in sub.services(text) if s.port]
     known = {s.port for s in found}
-    rest = ADDRESS.sub(lambda m: " " * len(m.group(0)), text)
-    for m in re.finditer(r"(?<![\w./:-])(\d{1,5})(?:(?:\s*/\s*|\s+(?:en |in |over )?)(tcp|udp)\b)?(?![\w:/-]|\.\d)", rest):
+    for m in re.finditer(r"(?<![\w./:-])(\d{1,5})(?:\s*/\s*(tcp|udp)\b)?(?![\w:/-]|\.\d)", ADDRESS.sub(lambda m: " " * len(m.group(0)), text)):
         n = int(m.group(1))
         if 0 < n < 65536 and n not in known:
             e = sub.by_port(n, m.group(2) or "tcp")
-            found.append(sub.Service(e["ID"] if e else f"port-{n}", n, m.group(2) or "tcp", e, True, m.start()))
+            own = "udp" if e and n not in (e["Ports"] or []) else "tcp"
+            found.append(sub.Service(e["ID"] if e else f"port-{n}", n, m.group(2) or own, e, True, m.start()))
             known.add(n)
-        elif m.group(2):
-            next(s for s in found if s.port == n).proto = m.group(2)
-    kinds = set(re.findall(r"\b(tcp|udp)\b", text))
-    if len(kinds) == 1:  # "les ports 53 et 123 en udp"
-        for s in found:
-            s.proto = min(kinds)
-    elif not kinds:  # nothing said of it: a service that answers on both (DNS) is let in, or refused, on both
-        found += [sub.Service(s.id, s.port, "udp" if s.proto == "tcp" else "tcp", s.entry, s.said_port, s.pos) for s in found
-                  if s.entry and s.port in (s.entry["Ports"] or []) and s.port in (s.entry["UDP"] or [])]
-    return sorted(found, key=lambda s: s.pos)
+    said, out = _protocols(text, found), []
+    for s in found:
+        both = s.entry and s.port in (s.entry["Ports"] or []) and s.port in (s.entry["UDP"] or [])
+        # nothing said of it: a service that answers on both (DNS) is let in, or refused, on both
+        kinds = said.get(s.port) or ([s.proto, "udp" if s.proto == "tcp" else "tcp"] if both else [s.proto])
+        out += [sub.Service(s.id, s.port, k, s.entry, s.said_port, s.pos) for k in dict.fromkeys(kinds)]
+    return sorted(out, key=lambda s: s.pos)
+
+
+def _no_port(f):
+    """The numbers a message calls ports and that no port has: 0, 65536."""
+    named = [m.group(1) for m in re.finditer(r"\bports?\s+(?:tcp |udp )?(\d{1,7})\b", f)] + [m.group(1) for m in BESIDE.finditer(ADDRESS.sub(" ", f))]
+    return [n for n in dict.fromkeys(named) if not 0 < int(n) < 65536]
+
+
+def locks_out(p, ssh=0):
+    """Whether these rules cut the user's own way in: everything refused, and SSH not in the list."""
+    return p.refuse_rest and p.tool != "windows" and not any(r.allow and r.port == (p.ssh or ssh or 22) for r in p.rules)
 
 
 def read(question, subject, lang="en"):
@@ -185,6 +232,8 @@ def read(question, subject, lang="en"):
     starts = re.match(rf"(?:(?:salut|bonjour|hello|hi|hey|stp|svp|please|alors|ok|bon|sur|on|sous|windows|linux|debian|ubuntu|only|seulement|n'|ne)[ ,:!]*)*{VERB}", f)
     if not (named or all_but or re.search(HOWTO, f) or starts):
         return None
+    if _no_port(f):
+        return Unclear([], tool=t, no_port=_no_port(f))
     if not any(_ports(c.text) for c in clauses) and not any(c.shuts and ADDRESS.search(c.text) for c in clauses):
         return None
     # from here on, this is a request for rules: either all of it is understood, or no command is given
@@ -201,7 +250,9 @@ def read(question, subject, lang="en"):
             elif ports:
                 unknown.append(c.text)
             continue
-        if re.search(NEGATED, c.text) and not re.search(ONLY, c.text):
+        if re.search(NO_LONGER, c.text) and not re.search(ONLY, c.text) and c.opens != c.shuts and not c.limits:
+            c.opens, c.shuts = c.shuts, c.opens  # "ne plus autoriser le 3306", "ne plus bloquer ssh"
+        elif re.search(NEGATED, c.text) and not re.search(ONLY, c.text):
             if c.shuts or c.limits:
                 unknown.append(c.text)  # "ne bloque pas ssh": to open, or to leave alone?
                 continue
@@ -212,18 +263,31 @@ def read(question, subject, lang="en"):
             else:
                 unknown.append(c.text)
                 continue
-        sources = []
-        for a in ADDRESS.findall(c.text):
+        only, exc, rest = re.search(ONLY, c.text), re.search(EXCEPT, c.text), re.search(REST, re.sub(EVERYONE, " ", c.text))
+        sources, before = [], []  # `before`: the places named ahead of "sauf"
+        for m in ADDRESS.finditer(c.text):
+            a = m.group(1)
             try:
                 net = ipaddress.ip_network(a, strict=False)
             except ValueError:
                 unknown.append(a)
                 continue
-            sources.append(str(net) if "/" in a else a)
-        if re.search(MY_LAN, c.text):
-            sources.append(EXAMPLE_LAN)
+            (before if exc and m.start() < exc.start() else sources).append(str(net) if "/" in a else a)
+        if m := re.search(MY_LAN, c.text) or (only and c.opens and not (sources or before) and re.search(AT_HOME, c.text)):
+            (before if exc and m.start() < exc.start() else sources).append(EXAMPLE_LAN)
             p.assumed_lan = True
-        only, exc, rest = re.search(ONLY, c.text), re.search(EXCEPT, c.text), re.search(REST, c.text)
+        if not (sources or before) and ports and (c.opens or c.limits) and re.search(f"{HERE}|{LOCALLY}", c.text):
+            return Unclear([], tool=t, local=ports, here=bool(re.search(HERE, c.text)))
+        if exc and (c.opens or c.limits) and not c.shuts and ports and sources and all(s.pos < exc.start() for s in ports) and not rest:
+            # "ssh pour tout le monde sauf 192.0.2.10", "ssh depuis 10.0.0.0/8 sauf 10.0.0.5": the one named last stays out
+            p.rules += [Rule(False, s.port, s.proto, src, s.name(lang)) for s in ports for src in sources]
+            p.rules += [Rule(True, s.port, s.proto, src, s.name(lang)) for s in ports for src in before or [""]]
+            if before and (only or c.limits):
+                p.rules += [Rule(False, s.port, s.proto, "", s.name(lang)) for s in ports]
+            continue
+        if before:  # "bloque tout depuis 10.0.0.5 sauf ssh": what is left out, a place or a port?
+            unknown.append(c.text)
+            continue
         if not sources and re.search(MY_OWN, c.text):
             return Unclear([], True, t)
         if (c.limits or only and re.search(r"\b(?:depuis|from)\b", c.text)) and not sources and not (c.limits and rest and exc):
@@ -276,5 +340,5 @@ def read(question, subject, lang="en"):
         return None
     p.untouched = [s for s in p.untouched if s.port not in {r.port for r in p.rules}]
     p.ssh = next((r.port for r in p.rules if r.name in ("SSH", "OpenSSH")), 0)
-    p.lockout = p.refuse_rest and not any(r.allow and (r.port == (p.ssh or 22)) for r in p.rules) and p.tool != "windows"
+    p.lockout = locks_out(p)
     return p

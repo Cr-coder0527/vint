@@ -141,3 +141,32 @@ def test_numbers_follow_the_sheet_of_the_official_sources():
     docs = [(1, doc("Sources officielles", "", kind="official"), "")] + [(n + 1, d, t) for n, d, t in DOCS]
     out = decide.cited([{"text": "Une faille [1]. Un bail [3]."}], docs, "fr", listed)
     assert out[0]["text"] == "Une faille. Un bail [3]." and out[1]["text"].split("\n")[1].startswith("[3] RFC 2131")
+
+
+def test_what_vint_computed_is_no_source():
+    listed = "Sources officielles consultées :\n[1] RFC 1035 — noms de domaine"
+    docs = [(1, doc("Calculé par Vint", "", kind="computed"), ""), (2, doc("Sources officielles", "", kind="official"), "")]
+    assert decide.cited([{"text": "MTU du lien : 1400 [1]."}], docs, "fr", listed) == [{"text": "MTU du lien : 1400."}]
+
+
+def test_a_contradicted_answer_does_not_replace_a_sourced_one(scripted):
+    asked, script = scripted
+    wrong = result("unconfirmed", "SSH utilise le port 80.")
+    wrong.tries, wrong.kept = [types.SimpleNamespace(report=types.SimpleNamespace(hard=[]), check=types.SimpleNamespace(counts={"contradicted": 1}))], 0
+    script.update(pulse=result("sourced", "SSH utilise le port 22.", u=NET), astral=wrong)
+    choice, res, history = ask()
+    assert res.segs[0]["text"] == "SSH utilise le port 22." and res.relayed["kept"] == "pulse" and history[-1] == {"assistant": res.segs}
+
+
+def test_the_research_counts_in_the_time_of_the_answer(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(run_family.time, "perf_counter", lambda: now[0])
+    given = []
+
+    def research(*a, **k):
+        now[0] += 4
+    monkeypatch.setattr(run_family, "research_for", research)
+    monkeypatch.setattr(run_family.reasoning, "exercise", lambda *a, **k: None)
+    monkeypatch.setattr(run_family.reasoning, "respond", lambda *a, **k: given.append(k["max_time"]) or result("ok"))
+    run_family.answer_once(None, Tools("fr"), [], "Comment fonctionne le DHCP ?", "pulse", max_time=15)
+    assert given == [11.0]

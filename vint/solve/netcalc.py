@@ -14,7 +14,6 @@ from vint.family import fold
 from vint.solve.base import S, Statement, need
 from vint.solve.expr import written
 from vint.tools import TUNNELS
-from vint.solve.expr import written
 from vint.solve.num import UNITS, best_data, best_rate, duration, fmt, in_unit, number, quantities
 
 IP = r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)"
@@ -60,7 +59,7 @@ def is_wildcard(s):
 
 
 ASK = {"broadcast": r"broadcast|diffusion", "network": r"adresse (?:de |du )?reseau|a quel (?:reseau|sous-reseau)|dans quel (?:reseau|sous-reseau)|quel (?:est le )?(?:reseau|sous-reseau)|network address|(?:what|which) (?:network|subnet)|appartient|belong",
-       "first": r"premiere(?:s)?(?: et (?:la )?derniere(?:s)?)? (?:adresse|ip|machine|hote)|first(?: and (?:the )?last)? (?:usable|host|address|ip)", "last": r"derniere(?:s)?(?: et (?:la )?premiere(?:s)?)? (?:adresse|ip|machine|hote)|last(?: and (?:the )?first)? (?:usable|host|address|ip)", "range": r"\bplage|\brange\b", "wildcard": r"masque inverse|masque generique|wildcard|inverse mask",
+       "first": r"premi(?:er|ere)s?(?: et (?:la |le |les )?derni(?:er|ere)s?)? (?:adresse|ip|machine|hote|utilisable)|first(?: and (?:the )?last)? (?:usable|host|address|ip)", "last": r"derni(?:er|ere)s?(?: et (?:la |le |les )?premi(?:er|ere)s?)? (?:adresse|ip|machine|hote|utilisable)|last(?: and (?:the )?first)? (?:usable|host|address|ip)", "range": r"\bplage|\brange\b", "wildcard": r"masque inverse|masque generique|wildcard|inverse mask",
        "mask": r"\bmasque\b|\bmask\b|netmask", "hosts": r"\bhotes?\b|\bhosts?\b|\bmachines?\b|\bpostes?\b|adresses? (?:ip )?utilisables?|usable|\bequipements?\b|\bdevices?\b|\bordinateurs?\b|\bclients\b",
        "addresses": r"combien d'adresses|how many (?:ip )?addresses|nombre d'adresses|adresses (?:au total|en tout)|total (?:number of )?addresses", "prefix": r"\bprefixe?\b|notation cidr|\bcidr\b|longueur de prefixe|prefix length|\bslash\b"}
 
@@ -133,6 +132,8 @@ def addressing(q):
         nets = [net_of(ip, x) for (ip, _), x in zip(hosts_ip, ps)]
         same = nets[0] == nets[1]
         a, b = hosts_ip[0][0], hosts_ip[1][0]
+        if ps[0] != ps[1]:
+            return two_masks(q, a, b, nets, talk=not N(r"meme (?:sous-)?reseau|meme prefixe|same (?:sub)?net|same prefix"))
         return S("subnet", lang, (q.t("**Oui**", "**Yes**") if same else q.t("**Non**", "**No**")) + q.t(f" : {a} est dans {nets[0]} et {b} est dans {nets[1]}.", f": {a} is in {nets[0]} and {b} is in {nets[1]}."),
                  q.t("Elles se parlent directement, sans routeur.", "They talk directly, without a router.") if same else q.t("Il faut un routeur entre les deux.", "A router is needed between them."), value=same, method="ipaddress", checked="recomputed on the bits")
     # a point in a network
@@ -175,13 +176,25 @@ def addressing(q):
             big, sub = min(bare[:2]), max(bare[:2])
         else:
             big = sub = None
+        # "combien de /24 dans un /26": the one counted is the first, and a bigger network is not in a smaller one
+        counted = re.search(r"(?:combien de|how many)(?: [a-z-]+){0,3} /\s?(\d{1,2})(?!\d)", f)
+        if counted and big is not None and sub is not None and sub != big and int(counted.group(1)) == min(big, sub) and not re.search(r"\b(?:il|ils|faut|needed|to make|make up|to cover|couvrir|former?|form|equiv\w*)\b", f):
+            a, b = min(big, sub), max(big, sub)
+            return S("subnet", lang, q.t(f"**Aucun** : un /{a} est plus grand qu'un /{b}, il n'y tient pas.", f"**None**: a /{a} is bigger than a /{b}, it does not fit in it."),
+                     q.t(f"C'est l'inverse : un /{a} contient {w(2 ** (b - a), q)} réseaux /{b}.", f"It is the other way round: a /{a} holds {w(2 ** (b - a), q)} /{b} networks."), value=F(0), method="powers of two")
         if big is not None and sub is not None and sub >= big:
-            n = 2 ** (sub - big)
+            n, out = 2 ** (sub - big), left_out(f)
+            if out is None or out >= n:
+                return None  # something is to be left out, and how much is not clear
             lines = [q.t(f"Un /{big} contient **{w(n, q)}** réseaux /{sub} : 2^({sub} − {big}) = {w(n, q)}.", f"A /{big} holds **{w(n, q)}** /{sub} networks: 2^({sub} − {big}) = {w(n, q)}.")]
+            if out:
+                lines = [q.t(f"**{w(n - out, q)}** : un /{big} contient {w(n, q)} réseaux /{sub} (2^({sub} − {big})), moins {w(out, q)} laissé{'s' if out > 1 else ''} de côté.",
+                             f"**{w(n - out, q)}**: a /{big} holds {w(n, q)} /{sub} networks (2^({sub} − {big})), less the {w(out, q)} left out.")]
+                n -= out
             if "hosts" in want or "addresses" in want:
                 u = usable(sub)
                 lines.append(q.t(f"Chacun a {w(u, q)} hôtes utilisables, soit **{w(n * u, q)}** au total.", f"Each has {w(u, q)} usable hosts, **{w(n * u, q)}** in total."))
-            if whole:
+            if whole and not out:
                 net = net_of(*whole)
                 import itertools
                 first = [str(x) for x in itertools.islice(net.subnets(new_prefix=sub), 3)]
@@ -290,6 +303,40 @@ def addressing(q):
     if not lines:
         return None
     return S("subnet", lang, *lines, value=value, method="ipaddress", checked="recomputed on the bits", data={"network": str(net) if hosts_ip else None, "prefix": p})
+
+
+def two_masks(q, a, b, nets, talk):
+    """Two addresses with masks of their own: each one decides with its own whether the other is on its link. "Can they
+    talk without a router?" is yes when both do; "are they in the same network?" is about the networks themselves."""
+    ab, ba = ipaddress.ip_address(b) in nets[0], ipaddress.ip_address(a) in nets[1]
+    direct, lang = ab and ba, q.lang
+    why = (q.t(f"{a} cherche {b} sur son lien ({nets[0]} le contient) et {b} fait de même ({nets[1]} contient {a}).", f"{a} looks for {b} on its own link ({nets[0]} holds it) and {b} does the same ({nets[1]} holds {a}).") if direct else
+           q.t(f"{a if ab else b} voit l'autre sur son lien, mais {b if ab else a} l'envoie à sa passerelle : cela ne marche pas dans les deux sens.", f"{a if ab else b} sees the other on its link, but {b if ab else a} sends to its gateway: it does not work both ways.") if ab or ba else
+           q.t(f"Aucune n'est dans le réseau de l'autre ({nets[0]} et {nets[1]}) : il faut un routeur.", f"Neither is in the other's network ({nets[0]} and {nets[1]}): a router is needed."))
+    fix = q.t("Donne-leur le même masque : deux masques différents sur un même lien finissent par couper une partie des machines.", "Give them the same mask: two different masks on one link end up cutting some machines off.") if ab or ba else ""
+    if talk:
+        first = q.t("**Oui**, si elles sont sur le même lien (même switch, même VLAN).", "**Yes**, if they are on the same link (same switch, same VLAN).") if direct else q.t("**Non**.", "**No**.")
+        return S("subnet", lang, first, why, fix, value=direct, method="ipaddress", checked="recomputed on the bits")
+    return S("subnet", lang, q.t(f"**Non** : {a} est dans {nets[0]} et {b} est dans {nets[1]}.", f"**No**: {a} is in {nets[0]} and {b} is in {nets[1]}."),
+             (q.t("Elles se parlent pourtant sans routeur sur le même lien : ", "They still talk without a router on the same link: ") if direct else "") + why, fix, value=False, method="ipaddress", checked="recomputed on the bits")
+
+
+SOME = {"un": 1, "une": 1, "one": 1, "deux": 2, "two": 2, "trois": 3, "three": 3, "quatre": 4, "four": 4, "cinq": 5, "five": 5}
+LEFT_OUT = r"\b(?:en (?:excluant|retirant|enlevant|otant|ignorant)|sans(?: compter| utiliser)?|sauf|hormis|a part|excluding|without|except|not counting|leaving out|minus|moins)\b"
+
+
+def left_out(f):
+    """How many networks a count leaves aside: "en excluant le premier et le dernier" is 2; 0 when nothing is; None
+    when something is, and how much is not said in words this knows."""
+    m = re.search(LEFT_OUT, f)
+    if not m:
+        return 0
+    rest = re.sub(r"\bpassant\b.*", "", f[m.end():])
+    ends = [SOME.get(x, int(x) if x.isdigit() else 1) for x in re.findall(r"(?:\b(\d+|un|une|one|deux|two|trois|three|quatre|four|cinq|five) )?\b(?:premiere?s?|derniere?s?|first|last)\b", rest)]
+    twice = re.findall(r"\b(?:premiere?s?|derniere?s?|first|last)\b(?: (\d+|two|three|four|five|one)\b)", rest)
+    if twice:
+        ends = [SOME.get(x, int(x) if x.isdigit() else 1) for x in twice]
+    return sum(ends) or None
 
 
 HOSTS = r"(?:hotes?|hosts?|machines?|postes?|equipements?|devices?|ordinateurs?|computers?|adresses|addresses|clients?|serveurs?|servers?|cameras?|telephones|phones|utilisateurs|users|appareils)"

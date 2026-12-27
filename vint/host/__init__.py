@@ -77,17 +77,28 @@ def _solution(status, statements, **kw):
 
 
 # ------------------------------------------------------------------ firewall rules
+# where "everything but" adds to what is there: how to see it, how to remove it. A chain of its own (nftables) needs none
+STILL_THERE = {"ufw": ("sudo ufw status numbered", ("sudo ufw delete NUMÉRO", "sudo ufw delete NUMBER")), "firewalld": ("sudo firewall-cmd --list-all", ("sudo firewall-cmd --permanent --remove-service=NOM", "sudo firewall-cmd --permanent --remove-service=NAME")),
+               "iptables": ("sudo iptables -L INPUT -n --line-numbers", ("sudo iptables -D INPUT NUMÉRO", "sudo iptables -D INPUT NUMBER")), "windows": ("Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True", ("Disable-NetFirewallRule -DisplayName \"NOM\"", "Disable-NetFirewallRule -DisplayName \"NAME\""))}
+
+
 def _rules(q, f, subj, history, fr):
     p = ask.read(q, subj, "fr" if fr else "en")
     if p is None:
         return None
     if isinstance(p, ask.Unclear):
         return _not_sure(p, fr)
-    if subj.services and (told := next((s for s in subj.services if s.told), None)):  # "i use ssh on port 2222", earlier
+    if history:  # "i use ssh on port 2222", said earlier: each service on the port the user gave it
+        moved = {s.usual: s.port for s in subject.read(q, history).services if s.told}
         for r in p.rules:
-            if r.port == told.usual:
-                r.port = told.port
-        p.ssh = told.port if told.id == "ssh" and p.ssh else p.ssh
+            r.port = moved.get(r.port, r.port) if r.name and not r.name.startswith("port ") else r.port
+        at = next((s.port for s in subject.read("ssh", history).services if s.told), 0)
+        for r in p.rules:
+            if r.port and r.port == at:
+                r.name, p.ssh = "SSH", at  # "tout sauf 2222", once SSH is known to be there
+        p.ssh = moved.get(p.ssh, p.ssh)
+        p.lockout = ask.locks_out(p, at)
+        p.ssh = p.ssh or (at if p.lockout else 0)
     text = wall.compile(p)
     wrong, tried = wall.proved(p, text)
     if wrong:
@@ -96,8 +107,9 @@ def _rules(q, f, subj, history, fr):
     shell = "powershell" if p.tool == "windows" else "bash"
     out = []
     if p.lockout:
-        out.append((("**Attention avant de lancer quoi que ce soit : SSH (22) n'est pas dans ta liste.** Si tu administres cette machine à distance, ces règles te coupent l'accès. Ajoute SSH, ou garde un accès direct." if fr else
-                     "**Before you run anything: SSH (22) is not in your list.** If you manage this machine remotely, these rules cut you off. Add SSH, or keep direct access."), "INFERRED"))
+        at = p.ssh or 22
+        out.append(((f"**Attention avant de lancer quoi que ce soit : SSH ({at}) n'est pas dans ta liste.** Si tu administres cette machine à distance, ces règles te coupent l'accès. Ajoute SSH, ou garde un accès direct." if fr else
+                     f"**Before you run anything: SSH ({at}) is not in your list.** If you manage this machine remotely, these rules cut you off. Add SSH, or keep direct access."), "INFERRED"))
     does = _does(p, fr)
     out.append((does + (f" ({wall.SHOWN[p.tool]}{'' if p.said_tool else ', le plus courant sur Debian et Ubuntu' if fr and p.tool == 'ufw' else ', the most common on Debian and Ubuntu' if p.tool == 'ufw' else ''}) :" if fr else f" ({wall.SHOWN[p.tool]}{'' if p.said_tool else ', the most common on Debian and Ubuntu' if p.tool == 'ufw' else ''}):"), "USER_INPUT"))
     out.append((_code(lines, shell), "CALCULATED", "vint/host/wall.py"))
@@ -108,8 +120,11 @@ def _rules(q, f, subj, history, fr):
         names = ", ".join(f"{s.name('fr' if fr else 'en')} ({s.port})" for s in p.untouched)
         notes.append(f"{names} : pas touché. S'il est déjà ouvert, il le reste ; demande-moi de le fermer si c'est ce que tu veux." if fr else f"{names}: left alone. If it is open already, it stays open; ask me to close it if that is what you want.")
     limited = any(r.allow and r.source for r in p.rules)
-    if p.refuse_rest and p.ssh:
+    if p.refuse_rest and p.ssh and not p.lockout:
         notes.append(f"SSH est supposé écouter sur le port {p.ssh} : s'il est ailleurs, change ce numéro avant de lancer, sinon tu te fermes la porte." if fr else f"SSH is taken to listen on port {p.ssh}: if it is elsewhere, change that number before you run this, or you lock yourself out.")
+    if p.refuse_rest and p.tool in STILL_THERE:
+        look, drop = STILL_THERE[p.tool]
+        notes.append(f"Ce que la machine autorise déjà reste autorisé : regarde avec `{look}`, et retire ce que tu ne veux plus avec `{drop[0]}`." if fr else f"What the machine already allows stays allowed: look with `{look}`, and remove what you no longer want with `{drop[1]}`.")
     if p.tool == "ufw" and not p.refuse_rest and any(not r.allow and not r.source for r in p.rules):
         notes.append("ufw refuse d'office ce qu'aucune règle n'autorise : la dernière commande doit afficher `Default: deny (incoming)`. Sinon, commence par `sudo ufw default deny incoming`, SSH autorisé d'abord." if fr else
                      "ufw refuses by default what no rule allows: the last command has to print `Default: deny (incoming)`. If not, start with `sudo ufw default deny incoming`, with SSH allowed first.")
@@ -122,9 +137,10 @@ def _rules(q, f, subj, history, fr):
                      "A blocking rule always wins, mine included: remove it first if you blocked this port (" + ", ".join(f'`Remove-NetFirewallRule -DisplayName "Vint block {x}"`' for x in sorted({r.port for r in p.rules if r.allow})[:3]) + ").")
     if limited and any(r.port == 22 for r in p.rules):
         notes.append("Vérifie que tu te connectes bien depuis cette adresse avant de lancer : sinon tu te fermes la porte." if fr else "Check that you do connect from that address before you run this, or you lock yourself out.")
+    shut = limited or any(not r.allow and not r.source for r in p.rules)  # a port not for everyone; "all but one address" leaves it open
     if p.tool == "ufw" and not p.refuse_rest:
-        notes.append("Si la dernière commande montre encore une ligne `ALLOW … Anywhere` pour ce port, elle l'emporte : retire-la avec `sudo ufw status numbered` puis `sudo ufw delete NUMÉRO`." if fr and (limited or any(not r.allow for r in p.rules)) else
-                     "If the last command still shows an `ALLOW … Anywhere` line for this port, that line wins: remove it with `sudo ufw status numbered`, then `sudo ufw delete NUMBER`." if limited or any(not r.allow for r in p.rules) else "")
+        notes.append("Si la dernière commande montre encore une ligne `ALLOW … Anywhere` pour ce port, elle l'emporte : retire-la avec `sudo ufw status numbered` puis `sudo ufw delete NUMÉRO`." if fr and shut else
+                     "If the last command still shows an `ALLOW … Anywhere` line for this port, that line wins: remove it with `sudo ufw status numbered`, then `sudo ufw delete NUMBER`." if shut else "")
     if re.search(r"\binternet\b|\bexterieur\b|\boutside\b", f) and any(not r.allow and not r.source for r in p.rules) and not limited and not p.refuse_rest:
         notes.append("Ce port est refusé à tous, ton réseau local compris. Pour le garder chez toi : « seulement depuis mon réseau local »." if fr else "This port is refused to everyone, your local network included. To keep it at home: \"only from my local network\".")
     if p.tool == "iptables":
@@ -137,7 +153,7 @@ def _rules(q, f, subj, history, fr):
     if notes:
         out.append(("\n".join(f"- {n}" for n in notes), "INFERRED"))
     if tried > 1:
-        out.append((f"Simulé avant de te le donner : {tried} connexions essayées sur ces règles, toutes comme demandé." if fr else f"Simulated before giving it to you: {tried} connections tried on these rules, all as asked.", "SIMULATION", "vint/host/wall.py"))
+        out.append((f"Simulé avant de te le donner : {tried} connexions essayées sur ces règles, toutes comme demandé. Tes règles déjà en place, je ne les vois pas." if fr else f"Simulated before giving it to you: {tried} connections tried on these rules, all as asked. The rules you already have are not in it.", "SIMULATION", "vint/host/wall.py"))
     r = _solution("", out, value=text, method="firewall compiler", checked="rules read back and simulated")
     r.data = {"tool": p.tool, "rules": len(p.rules), "refuse_rest": p.refuse_rest, "tried": tried, "careful": p.lockout}
     return r
@@ -149,16 +165,44 @@ def _not_sure(u, fr):
         out = [(("**Quelle est cette adresse ?** Je ne la vois pas d'ici. Pour la lire : `dig +short myip.opendns.com @resolver1.opendns.com` (l'adresse vue d'Internet), ou `ip -brief address` (sur ton réseau)." if fr else
                 "**What is that address?** I cannot see it from here. To read it: `dig +short myip.opendns.com @resolver1.opendns.com` (as the internet sees it), or `ip -brief address` (on your network)."), "UNKNOWN"),
                (("Redonne-moi la phrase avec l'adresse, et j'écris les règles." if fr else "Say it again with the address, and I will write the rules."), "INFERRED")]
+    elif u.no_port:
+        n = ", ".join(u.no_port)
+        out = [((f"**Le port {n} n'existe pas** : un port va de 1 à 65535 (16 bits), et le 0 est réservé." if fr else f"**There is no port {n}**: a port goes from 1 to 65535 (16 bits), and 0 is reserved."), "CALCULATED"),
+               (("Je n'écris pas la règle à moitié : redis-moi la phrase avec le bon numéro." if fr else "I will not write half of the rule: say it again with the right number."), "INFERRED")]
+    elif u.local:
+        out = _locally(u, fr)
     else:
         words = ", ".join(f"« {w} »" if fr else f"“{w}”" for w in u.words[:4])
         out = [((f"**Je n'ai pas tout compris : {words}.** Une règle de pare-feu à moitié juste peut ouvrir trop, ou te couper l'accès : je préfère te demander." if fr else
                  f"**I did not understand all of it: {words}.** A firewall rule that is half right can open too much, or cut you off: I would rather ask."), "UNKNOWN"),
                (("Redis-le simplement : les ports à ouvrir, ceux à fermer, et l'adresse autorisée s'il y en a une. Par exemple : « autorise ssh seulement depuis 192.0.2.10, et ferme le port 3306 »." if fr else
                  "Say it plainly: the ports to open, those to close, and the address allowed in if there is one. For instance: \"allow ssh only from 192.0.2.10, and close port 3306\"."), "INFERRED")]
-    r = _solution("clarify", out, method="firewall request")
-    r.missing = ["address"] if u.address else list(u.words)
+    r = _solution("guided" if u.here else "clarify", out, method="firewall request")
+    r.missing = ["address"] if u.address else ["place"] if u.local else list(u.words) + list(u.no_port)
     r.data = {"tool": u.tool, "not_understood": u.words}
     return r
+
+
+def _locally(u, fr):
+    """"En local" is said of two things: from this machine, where a firewall has nothing to open, or from the network.
+    Both are answered, neither opens the port to everyone."""
+    lang = "fr" if fr else "en"
+    names = " et ".join(dict.fromkeys(s.name(lang) for s in u.local)) if fr else " and ".join(dict.fromkeys(s.name(lang) for s in u.local))
+    look = _code([f"sudo ss -tulnp | grep -E ':({'|'.join(str(x) for x in sorted({s.port for s in u.local}))}) '"])
+    if u.here:
+        shut = wall.compile(wall.Policy([wall.Rule(False, s.port, s.proto, "", s.name(lang)) for s in u.local], tool=u.tool))
+        return [((f"**Rien à ouvrir pour {names}** : le pare-feu laisse passer ce qui reste sur la machine. Pour que personne d'autre n'y accède, le port reste fermé aux autres :" if fr else
+                  f"**Nothing to open for {names}**: the firewall lets through what stays on the machine. So that nobody else reaches it, the port stays closed to the others:") + "\n" + _code(shut.split("\n"), "powershell" if u.tool == "windows" else "bash"), "CALCULATED", "vint/host/wall.py"),
+                (("Et vérifie que le service n'écoute que sur `127.0.0.1` :" if fr else "And check that the service listens on `127.0.0.1` only:") + "\n" + look, "RETRIEVED_FACT", "vint/host/look.py")]
+    p = wall.Policy([x for s in u.local for x in (wall.Rule(True, s.port, s.proto, wall.EXAMPLE_LAN, s.name(lang)), wall.Rule(False, s.port, s.proto, "", s.name(lang)))], tool=u.tool, assumed_lan=True)
+    text = wall.compile(p)
+    out = [((f"**« En local » veut dire deux choses, et la règle n'est pas la même pour {names} :**" if fr else f"**\"Locally\" means two things, and the rule for {names} is not the same:**"), "UNKNOWN"),
+           (((f"1. **Depuis cette machine seulement** : rien à ouvrir, le pare-feu laisse passer ce qui reste sur la machine. Vérifie que le service n'écoute que sur `127.0.0.1` :" if fr else
+              f"1. **From this machine only**: nothing to open, the firewall lets through what stays on the machine. Check that the service listens on `127.0.0.1` only:") + "\n" + look), "RETRIEVED_FACT", "vint/host/look.py")]
+    if u.tool != "windows" and not wall.proved(p, text)[0]:
+        out.append(((f"2. **Depuis ton réseau** (`{wall.EXAMPLE_LAN}` est un exemple, mets le tien) :" if fr else f"2. **From your network** (`{wall.EXAMPLE_LAN}` is an example, put your own):") + "\n" + _code(text.split("\n")), "CALCULATED", "vint/host/wall.py"))
+    out.append((("Dans les deux cas, rien n'est ouvert à Internet." if fr else "Either way, nothing is open to the internet."), "INFERRED"))
+    return out
 
 
 def _short(name):
@@ -169,6 +213,7 @@ def _short(name):
 
 def _does(p, fr):
     barred = [r for r in p.rules if not r.allow and r.source]
+    others = lambda r: (" pour tous les autres" if fr else " for everyone else") if r.allow and not r.source and any(b.port == r.port for b in barred) else ""
     def names(rs):
         if any(not r.port for r in rs):
             return "tout" if fr else "everything"
@@ -180,8 +225,8 @@ def _does(p, fr):
         for key in dict.fromkeys((r.allow, r.source) for r in p.rules if r.allow or r.source or r.port not in {a.port for a in allow}):
             rs = [r for r in p.rules if (r.allow, r.source) == key and (r.allow or r.source or r.port not in {a.port for a in allow})]
             only = key[0] and key[1] and any(not d.allow and not d.source and d.port == rs[0].port for d in p.rules)
-            said.append((("laisser entrer " if key[0] else "refuser ") + names(rs) + (f" depuis {key[1]}" if key[1] else "") + (" seulement" if only else "")) if fr else
-                        (("let in " if key[0] else "refuse ") + names(rs) + (f" from {key[1]}" if key[1] else "") + (" only" if only else "")))
+            said.append((("laisser entrer " if key[0] else "refuser ") + names(rs) + (f" depuis {key[1]}" if key[1] else others(rs[0])) + (" seulement" if only else "")) if fr else
+                        (("let in " if key[0] else "refuse ") + names(rs) + (f" from {key[1]}" if key[1] else others(rs[0])) + (" only" if only else "")))
         text = " ; ".join(said) if fr else "; ".join(said)
         return f"**{text[0].upper()}{text[1:]}{(' ; refuser tout le reste' if fr else '; refuse everything else') if p.refuse_rest else ''}**"
     src = ", ".join(dict.fromkeys(r.source for r in allow if r.source))
@@ -254,24 +299,48 @@ def _look(q, f, subj, history, fr):
     return r
 
 
+DEVICES = r"\b(?:imprimante|tele(?!phone)\w*|camera|nas|box|raspberry|telephone|pc|ordinateur|portable|tablette|console|serveur|switch|routeur|printer|tv|phone|computer|laptop|tablet|server|router)\b"
+
+
+def _given(fs, names, value, others):
+    """The value a sentence gives to one of the things it names: "mon PC est en .5 et mon imprimante en .42" gives each
+    its own. With several things or several values, only what stands right after the name, before the next one, or right
+    before it, after the previous one, with nothing between that starts something else. "" when it is not sure."""
+    ours = [(m.start(), m.end()) for n in names for m in re.finditer(rf"(?<!\w){re.escape(n)}(?!\w)", fs)]
+    values = [(m.start(), m.end(), m.group(0)) for m in re.finditer(value, fs)]
+    if not ours or not values:
+        return ""
+    a, b = max(ours, key=lambda x: x[1] - x[0])
+    rest = [(x, y) for x, y in others(fs) if y <= a or x >= b]
+    if not rest and len(values) == 1:
+        return values[0][2]
+    end, start = min([x for x, _ in rest if x >= b] + [len(fs)]), max([y for _, y in rest if y <= a] + [0])
+    apart = r"[;,]|\b(?:et|and|mais|but|avec|with)\b"
+    after = next((v for x, y, v in values if x >= b and y <= end and not re.search(apart, fs[b:x])), "")
+    return after or next((v for x, y, v in reversed(values) if y <= a and x >= start and not re.search(apart, fs[y:a])), "")
+
+
 def _already_told(f, v, subj, history, fr):
     """The value asked for, when the user gave it earlier: their own sentence, quoted."""
     if v.key not in ("version", "devices") or not history:
         return None
     from vint.provenance import user_turns
     if v.key == "version":
+        if subj.one is None:
+            return None
         names = [n for n in {fold(subj.one.name("fr")), fold(subj.one.name("en")), subj.one.id.split("-")[0]} if n]
         value = r"(?<![\d.])(?!\d{1,3}(?:\.\d{1,3}){3}(?![\d.]))\d+\.\d+(?:\.\d+)*\w*"  # a version, not an address
+        others = subject.named
     else:
-        m = re.search(r"\b(imprimante|tele\w*|camera|nas|box|raspberry|telephone|pc|ordinateur|printer|tv|phone|computer|router)\b", f)
+        m = re.search(DEVICES, f)
         if m is None:
             return None
-        names, value = [m.group(1)], r"\d{1,3}(?:\.\d{1,3}){3}"
+        names, value = [m.group(0)], r"\d{1,3}(?:\.\d{1,3}){3}"
+        others = lambda fs: [(x.start(), x.end()) for x in re.finditer(DEVICES, fs)]
     for told in reversed(user_turns(history)[-10:]):
         for s in re.split(r"(?<=[.!?])\s+|\n", told):
-            fs = fold(s)
-            if len(s) < 200 and "?" not in s and any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", fs) for n in names) and (m := re.search(value, s)):
-                r = _solution("", [((f"**{m.group(0)}** : tu me l'as dit plus haut, « {s.strip()} »." if fr else f"**{m.group(0)}**: you told me earlier, “{s.strip()}”."), "USER_INPUT")], method="told earlier", checked="read as such in the conversation")
+            if len(s) < 200 and "?" not in s and (given := _given(fold(s), names, value, others)):
+                r = _solution("", [((f"**{given}** : tu me l'as dit plus haut, « {s.strip()} »." if fr else f"**{given}**: you told me earlier, “{s.strip()}”."), "USER_INPUT")], method="told earlier", checked="read as such in the conversation")
                 r.data = {"told": True}
                 return r
     return None

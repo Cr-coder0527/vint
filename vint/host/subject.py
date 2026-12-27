@@ -19,6 +19,7 @@ PLACES = [  # the first that matches wins: a tunnel or a loopback is said of a s
     ("lan", r"\blan\b|\breseau (?:local|interne|prive|de la maison|de l'entreprise|d'entreprise|du bureau)\b|\ben interne\b|\bchez moi\b|\ba la maison\b|\bau bureau\b|\bma maison\b|\blocal network\b|\bhome network\b|\bprivate network\b"
             r"|\binternal(?:ly)?\b|\boffice network\b|\bat home\b|\bat the office\b|\bmon wifi\b|\bmy wi-?fi\b|\ben local\b"),
 ]
+HOSTS = r"vps|serveur dedie|cloud"  # where a machine is, not who reaches it
 SYSTEMS = [("windows", r"\bwindows\b|\bpowershell\b|\bwin ?1[01]\b|\bcmd\b"), ("macos", r"\bmac\s?os\b|\bmacbook\b|\bimac\b|\bmon mac\b|\bmy mac\b|\bsur mac\b|\bon (?:a )?mac\b|\bosx\b"),
            ("rhel", r"\bcentos\b|\brhel\b|\bred ?hat\b|\bfedora\b|\balma(?:linux)?\b|\brocky\b"), ("ubuntu", r"\bubuntu\b"), ("debian", r"\bdebian\b|\braspbian\b|\braspberry\b|\bproxmox\b|\bmint\b"),
            ("linux", r"\blinux\b|\barch\b|\balpine\b|\bopensuse\b")]
@@ -42,7 +43,8 @@ PORT = re.compile(r"\b(?:ports?|port n[o°]?)\s*(?:tcp|udp)?\s*(?:n[o°]\s*)?(\d
 # "debian 12", "windows 11", "ubuntu 24.04 lts": a system, never a port
 VERSIONED = re.compile(r"\b(debian|ubuntu|windows(?: server)?|win|centos(?: stream)?|rhel|red ?hat|fedora|alma(?:linux)?|rocky(?: linux)?|mac ?os|proxmox(?: ve)?|raspbian|mint|opensuse|alpine|python|php|java)( ?\d+(?:\.\d+)*(?: lts)?)(?![\d/])")
 # what is denied right before a word: "pas derrière un VPN", "sans mot de passe", "not behind a VPN"
-DENIED = re.compile(r"\b(?:pas|sans|aucune?|jamais|plus|not|no|without|never|isn't|aren't)(?: (?:de|d'|du|un|une|le|la|encore|vraiment|any|a|an|the|yet|really|protege|protected))*\s*$")
+DENIED = re.compile(r"\b(?:pas|sans|aucune?|jamais|plus|not|no|without|never|isn't|aren't)(?: (?:de|d'|du|un|une|le|la|les|des|encore|vraiment|any|a|an|the|yet|really|protege|protected"
+                    r"|ouverte?s?|exposee?s?|accessibles?|visibles?|joignables?|directement|connexions?|logins?|sur|depuis|open|exposed|reachable|visible|directly|connections?|accept\w*|to|on|from))*\s*$")
 
 
 def without_versions(f):
@@ -83,6 +85,7 @@ class Subject:
     system: str = ""
     earlier: bool = False  # the services come from an earlier message
     places: dict = field(default_factory=dict)  # position of a service: its own place, when the message says several
+    lost: set = field(default_factory=set)  # what protected it and no longer does: "n'accepte plus les connexions par clé"
 
     def place_of(self, service):
         return self.places.get(service.pos, self.place) if self.place or any(self.places.values()) else ""
@@ -116,6 +119,13 @@ def _names():
     return _CACHE["n"]
 
 
+def _patterns():
+    """[(name, id, compiled)]: several hundred names, more than the re module keeps compiled."""
+    if "p" not in _CACHE:
+        _CACHE["p"] = [(name, sid, re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")) for name, sid in _names()]
+    return _CACHE["p"]
+
+
 def _usual(e):
     """(port, protocol) an entry answers on; a product with none of its own (nginx) has its protocol's (HTTP)."""
     for x in (e, dictionary().get(e.get("Protocol") or "")):
@@ -133,10 +143,17 @@ def by_port(port, proto="tcp"):
     return None
 
 
+def named(f):
+    """[(start, end)] of every service or operating system a text names."""
+    out = [(m.start(), m.end()) for name, _, rx in _patterns() if name in f for m in rx.finditer(f)]
+    return out + [(m.start(1), m.end(1)) for m in VERSIONED.finditer(f)]
+
+
 def without_names(f):
     """A text without the names of the services it holds."""
-    for name, _ in _names():
-        f = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", " ", f)
+    for name, _, rx in _patterns():
+        if name in f:
+            f = rx.sub(" ", f)
     return f
 
 
@@ -161,11 +178,13 @@ def services(text):
     ("grafana sur le port 3000"); a tunnel or a VPN named as the way in is none."""
     f = fold(text)
     found, taken = [], []
-    for name, sid in _names():
-        for m in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", f):
+    for name, sid, rx in _patterns():
+        for m in rx.finditer(f) if name in f else ():
             if any(a < m.end() and m.start() < b for a, b in taken):
                 continue
             taken.append((m.start(), m.end()))
+            if name == "bonjour" and not re.search(r"\w", f[:m.start()]) and not re.match(r" (?:est|ecoute|tourne|is|runs|listens|sur le port)\b", f[m.end():]):
+                continue  # a greeting, not Apple's service
             if re.search(r"(?:tunnel|cles?|via|over|through|par|en) $", f[:m.start()]) and sid in ("ssh", "openvpn", "wireguard") or re.match(r" (?:tunnel|keys?)\b", f[m.end():]):
                 continue  # "à travers un tunnel SSH": a way to reach a service
             e = dictionary().get(sid)
@@ -187,12 +206,32 @@ def services(text):
     return sorted(found, key=lambda s: s.pos)
 
 
+# between two places, says that both are true: "derrière un VPN mais aussi ouvert sur Internet"
+BOTH = re.compile(r"[,;]| (?:et|and|mais|but|aussi|also|egalement|plus|ainsi que|as well as) ")
+
+
 def place(f):
-    return next((k for k, p in PLACES if said(p, f)), "")
+    """Where it can be reached from. A tunnel wins over the internet it goes through ("depuis Internet par un VPN"), not
+    over an opening said beside it: one door open to all is enough."""
+    first = next((k for k, p in PLACES if said(p, f)), "")
+    if first in ("vpn", "local"):
+        at = {k: [m for m in re.finditer(p, f) if not DENIED.search(f[:m.start()])] for k, p in PLACES if k in (first, "internet")}
+        for a in at[first]:
+            for b in at["internet"]:
+                between = f[min(a.end(), b.end()):max(a.start(), b.start())]
+                if not re.search(HOSTS, b.group(0)) and BOTH.search(between):
+                    return "internet"
+    return first
 
 
 def guards(f):
     return {k for k, p in GUARDS.items() if said(p, f)}
+
+
+def lost(f):
+    """The protections a message says are gone."""
+    gone = re.compile(r"\b(?:plus|no longer|any ?more|stopped)\b")
+    return {k for k, p in GUARDS.items() for m in re.finditer(p, f) if DENIED.search(f[:m.start()]) and gone.search(DENIED.search(f[:m.start()]).group(0)) or re.search(r"\bno longer (?:\w+ ){0,3}$", f[:m.start()])}
 
 
 def system(f):
@@ -211,14 +250,23 @@ def places(question, found, whole):
     said_in = [(a, b, place(f[a:b])) for a, b in parts]
     if len({x for _, _, x in said_in if x}) < 2:
         return {s.pos: whole for s in found}
-    return {s.pos: next((x for a, b, x in said_in if a <= s.pos < b), "") for s in found}
+    out = {}
+    for s in found:
+        i = next(i for i, (a, b, _) in enumerate(said_in) if a <= s.pos < b or i == len(said_in) - 1)
+        own = [said_in[i][2]]
+        for a, b, x in said_in[i + 1:]:  # what follows and names no other service goes on about this one
+            if any(a <= o.pos < b for o in found):
+                break
+            own.append(x)
+        out[s.pos] = "internet" if "internet" in own else next((x for x in own if x), "")
+    return out
 
 
 def read(question, history=(), inherit=True):
     """The Subject of a message; what it leaves out is taken from the user's last messages, the latest first: "it is
     open to the internet now" takes the place of an earlier "behind a VPN"."""
     f = fold(question)
-    s = Subject(services(question), place(f), guards(f), system(f))
+    s = Subject(services(question), place(f), guards(f), system(f), lost=lost(f))
     s.places = places(question, s.services, s.place)
     if not inherit or not history:
         return s
