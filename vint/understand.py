@@ -247,6 +247,12 @@ def _damerau1(a, b):
     return False
 
 
+# acronyms of every home and office network, which few RFC titles name: typed in lower case, they are still acronyms. None
+# is a word in French or English ("ips" are addresses, "stp" is "s'il te plaît")
+EVERYDAY = {fold(x): x for x in ("VLAN", "WLAN", "SSID", "BSSID", "WPA", "WPA2", "WPA3", "WEP", "PoE", "DDNS", "CGNAT", "FTTH", "ADSL", "VDSL",
+                                 "DMZ", "RDP", "SMB", "SFTP", "FTPS", "IMAP", "POP3", "VRRP", "HSRP", "LACP", "RSTP", "NVMe", "RJ45", "VPS")}
+
+
 # ------------------------------------------------------------------ entities
 def entities(question, tools=None):
     shown, counts = known_terms(tools)
@@ -273,6 +279,8 @@ def entities(question, tools=None):
         elif tok.islower() and key_of(tok) in shown and len(tok) >= 3 and counts[key_of(tok)] >= 5 \
                 and f not in STOPLIKE and not _a_word(key_of(tok)):
             kind, text = "acronym", shown[key_of(tok)]  # "ospf" typed in lower case
+        elif f in EVERYDAY and tok == tok.lower():
+            kind, text = "acronym", EVERYDAY[f]
         elif tok[0].isupper() and tok[1:].islower() and pos not in starts and f not in STOPLIKE and len(tok) >= 4 \
                 and f not in ASSISTANT and not GREETED.search(norm(question[:pos])):
             kind = "name"  # a name inside the sentence: Dijkstra, Juniper, Multihoming

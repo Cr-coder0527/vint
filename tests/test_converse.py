@@ -131,3 +131,13 @@ def test_session_round_trip():
     s = Session(lang="en", topic="vpn", facts={"vpn": "wireguard"})
     assert Session.from_dict(s.to_dict()) == s
     assert converse.from_history([{"user": "hello"}, {"assistant": [{"text": "hi"}]}]) is None
+
+
+def test_a_slow_wifi_is_a_machine_on_wifi():
+    # "mon wifi est lent": asking "Wi-Fi or cable?" would be not having listened
+    for msg, lang in (("pourquoi mon wifi est lent le soir ?", "fr"), ("Mon Wi-Fi rame.", "fr"), ("my wifi is slow", "en")):
+        r = talk([msg], lang)[0]
+        assert r.data["facts"].get("link") == "wifi" if "facts" in r.data else "link" not in asks(r), msg
+        assert "link" not in asks(r), msg
+    assert "link" in asks(talk(["Mon réseau est lent."])[0])
+    assert topics.facts("le wifi n'est pas lent") == {} and topics.facts("le wifi marche, c'est le cable qui est lent") == {}

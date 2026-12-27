@@ -86,6 +86,8 @@ def cited(segs, documents, lang, listed=""):
 
     def number(n):
         d = docs.get(n)
+        if d is not None and d.kind == "computed":
+            return None  # Vint's own calculation, shown above the answer: no document says it
         if d is None or not d.url and listed and d.kind == "official":
             return None if d is None or first != 1 else 1
         if d not in used:

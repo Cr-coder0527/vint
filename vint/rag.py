@@ -672,7 +672,8 @@ def _leads(c):
 # French encyclopedia calls a "commutateur", an English one a "network switch"
 BILINGUAL = [("switch", "commutateur"), ("router", "routeur"), ("firewall", "pare-feu"), ("gateway", "passerelle"),
              ("hub", "concentrateur"), ("bridge", "pont"), ("access point", "point d'acces"), ("subnet", "sous-reseau"),
-             ("load balancer", "repartiteur de charge"), ("proxy", "proxy"), ("repeater", "repeteur"), ("modem", "modem"),
+             ("load balancer", "repartiteur de charge"), ("load balancer", "load balancing"), ("repartiteur de charge", "repartition de charge"),
+             ("proxy", "proxy"), ("repeater", "repeteur"), ("modem", "modem"),
              ("encryption", "chiffrement"), ("certificate", "certificat"), ("frame", "trame"), ("packet", "paquet"),
              ("broadcast", "diffusion"), ("multicast", "multidiffusion"), ("routing", "routage"), ("switching", "commutation"),
              ("default gateway", "passerelle par defaut"), ("port forwarding", "redirection de port"),

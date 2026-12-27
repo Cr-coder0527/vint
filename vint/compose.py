@@ -161,6 +161,7 @@ def gather(u, tools=None, research=None, lang="fr", k=4):
     for p in found:
         if "document titled by the subject" in p.why and p.doc not in [x.doc for x in own]:
             own += rag.document(p.doc, limit=14)
+    own += _articles(main, lang, {p.doc for p in own})
     for n in defining[:1]:
         own += rag.document(f"RFC {n}", limit=6, lead_only=True)
     seen = {p.id for p in found}
@@ -209,6 +210,9 @@ def gather(u, tools=None, research=None, lang="fr", k=4):
             found = rag.search([a, b], subject=a, lang=lang, extra=extra + [b], k=10, per_doc=2)
             both = [p for p in found if rag.mentions(p.text, b) and rag.mentions(p.text + " " + p.title, a)]
             docs = [_doc(p) for p in (both or found)][:k]
+            # what each one is, from its own article: a difference is told from the two
+            top = max((p.score for p in found), default=0.05)
+            docs += [_doc(p) for f in (a, b) for p in _articles(f, lang)[:2] if not setattr(p, "score", top)]
         else:
             f0 = focus[0]
             terms = [f0] + ([main] if f0 != main else [])
@@ -225,6 +229,16 @@ def gather(u, tools=None, research=None, lang="fr", k=4):
         ev.by_sub.append(docs)
         ev.timings[f"sub {len(ev.by_sub)}"] = time.time() - t
     return ev
+
+
+def _articles(term, lang, but=()):
+    """The opening of the articles a term stands for, in the user's language first: "commutateur" → "Commutateur réseau",
+    "VLAN" → "Réseau local virtuel"."""
+    out = []
+    for d in rag.articles_for(term, lang)[:2]:
+        if d not in but:
+            out += rag.document(d, limit=3, lead_only=True)
+    return out
 
 
 def _in_context(found, main):

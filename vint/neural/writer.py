@@ -17,6 +17,7 @@ ANSWER_TOKENS = 1100  # of the answer itself, the reasoning has its own budget
 CHARS_PER_TOKEN = 3.2  # French technical text, on the low side: a prompt must never be longer than planned
 DOCS_CHARS = 4500
 RELEVANT = 0.1  # score of a passage (vint/rag.py): below, it only shares words with the question
+OWN = {"from the subject's own document", "document titled by the subject"}
 KNOWLEDGE = {"define", "how", "compare", "why", "relation"}
 CALL = re.compile(r"<tool_call>\s*<function=([\w-]+)>(.*?)</function>\s*</tool_call>", re.S)
 PARAM = re.compile(r"<parameter=([\w-]+)>\n?(.*?)\n?</parameter>", re.S)
@@ -204,18 +205,20 @@ def passages(evidence, research=None, lang="fr", computed="", room=DOCS_CHARS):
     first = [(COMPUTED["fr" if lang == "fr" else "en"], computed)] if computed else []
     if research is not None and getattr(research, "facts", None):
         first.append(("Sources officielles" if lang == "fr" else "Official sources", research.digest(lang, web=False)))
-    facts = [(i + 1, Doc(name, "", "", text, "", "official", lang, 1.0, True), text) for i, (name, text) in enumerate(first)]
+    facts = [(i + 1, Doc(name, "", "", text, "", "computed" if computed and not i else "official", lang, 1.0, True), text) for i, (name, text) in enumerate(first)]
     u = getattr(evidence, "understanding", None)
     if evidence is None or u is not None and not KNOWLEDGE & set(getattr(u, "intents", None) or [getattr(u, "intent", "")]):
         return facts
-    lists = [[d for d in docs if d.names_subject and d.text.strip()] for docs in (evidence.by_sub or [])] or [[]]
-    lists.append([d for d in evidence.general if d.names_subject and d.text.strip()])
+    def first_read(d):  # the opening of the subject's own article, in the user's language, then the closest passages
+        opening = OWN & set(d.why) and not d.section
+        return 0 if opening and d.lang == lang else 1 if opening else 2, -d.score
+    lists = [sorted((d for d in docs if d.names_subject and d.text.strip()), key=first_read) for docs in [*(evidence.by_sub or []), evidence.general]]
     out, seen, used = facts, set(), 0
     for rank in range(3):
         for docs in lists:
             if rank < len(docs):
                 d = docs[rank]
-                if d.score < RELEVANT:
+                if d.score < RELEVANT and not (OWN & set(d.why) and not d.section):
                     continue
                 text = re.sub(r"\s+", " ", d.text).strip()[:1600]
                 if (d.label, text[:80]) in seen or used + len(text) > room:
