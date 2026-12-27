@@ -32,6 +32,23 @@ their SHA-256 with `engines.json`.
   tokenizer; tool calls are read in Qwen's format
   (`vint/neural/writer.py`, `split`), to adapt for another family.
 
+## The tokens a model does not see
+
+A few rows of a model's vocabulary can be damaged: in the 4-bit file of
+Qwen3.5-9B used here, 85 out of 248,077. The model writes the token, then does
+not see that it did: it wrote "généralement généralement", and "ce mécan
+permet" for "ce mécanisme permet". `training/blind_tokens.py` finds them: it
+asks the model to copy the words the local documents use, then looks for the
+rows that look like those of the words it could not copy. All 44 of the 85 that
+can be tried by copying fail; none of 60 words taken at random does. The 4B has
+none (34,672 words copied). Whether the damage comes from the 4-bit conversion
+or was there before is not known.
+
+The list is `vint/neural/blind.json`, by model folder. The worker never lets
+such a token out and spells the word with other pieces ("génér" + "alement"),
+when it writes and when it reads. A model that is not in the list is used as it
+is: run the script when you add one.
+
 ## Going back
 
 `"current": "1.0"` for `astral` and `zenith` in `registry.json` gives back the

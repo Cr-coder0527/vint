@@ -25,6 +25,8 @@ import time
 THINK_END = "</think>"
 # Qwen's own way to close a reasoning that reaches its budget: the model then answers from what it has
 THINK_CUT = "\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n</think>\n\n"
+# the tokens a model does not see: it writes them and does not know that it did (training/blind_tokens.py finds them)
+BLIND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blind.json")
 PREFIXES = 3  # conversation starts (system prompt and tools) kept ready, the most recent ones
 CHUNK = 512
 
@@ -37,6 +39,30 @@ class Cancelled(Exception):
     pass
 
 
+def blind_of(path):
+    """The tokens this model is blind to, as text; none for a model that was not tested."""
+    try:
+        with open(BLIND, encoding="utf-8") as f:
+            return json.load(f).get(os.path.basename(os.path.normpath(path)), [])
+    except (OSError, ValueError):
+        return []
+
+
+def respell(words, encode):
+    """{token: the pieces that say the same}, for the words that are one token: the fewest pieces, none of them blind.
+    No piece for a single character: it is never written, and read as it is."""
+    one = {}
+    for w in words:
+        ids = encode(w)
+        if len(ids) == 1:
+            one[ids[0]] = w
+    out = {}
+    for i, w in one.items():
+        ways = [encode(w[:k]) + encode(w[k:]) for k in range(1, len(w))]
+        out[i] = min((x for x in ways if not set(x) & set(one)), key=len, default=[i])
+    return out
+
+
 class Model:
     def __init__(self, path):
         import mlx.core as mx
@@ -46,9 +72,26 @@ class Model:
         self.model, self.tok = load(path)
         self.prefixes = []  # [(tokens, cache)]
         self.last = None  # (tokens, cache) of the last answer: a tool's result continues it
+        self.blind = respell(blind_of(path), self.raw)
+        self.never = [self._never] if self.blind else None
+        self.bias = None
+
+    def raw(self, text):
+        return self.tok.encode(text, add_special_tokens=False)
 
     def encode(self, text):
-        return self.tok.encode(text, add_special_tokens=False)
+        """The text as tokens the model sees: a word it is blind to is given in other pieces."""
+        out = []
+        for i in self.raw(text):
+            out += self.blind.get(i, (i,))
+        return out
+
+    def _never(self, tokens, logits):
+        """A blind token is never written: the word comes in other pieces, that the model reads back."""
+        if self.bias is None:
+            self.bias = self.mx.zeros(logits.shape[-1:], dtype=logits.dtype)
+            self.bias[self.mx.array(list(self.blind))] = -float("inf")
+        return logits + self.bias
 
     def render(self, req):
         extra = {"tools": req["tools"]} if req.get("tools") else {}
@@ -108,7 +151,8 @@ class Model:
         while not finish:
             finish = "length"
             for r in stream_generate(self.model, self.tok, todo, max_tokens=(budget if thinking else 0) + left - answered,
-                                     sampler=sampler, prompt_cache=cache, prompt_progress_callback=reading):
+                                     sampler=sampler, prompt_cache=cache, prompt_progress_callback=reading,
+                                     **({"logits_processors": self.never} if self.never else {})):
                 check()
                 first = first or time.time()
                 tokens.append(r.token)  # in the cache already: mlx-lm reads a token before it gives it
