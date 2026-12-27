@@ -94,8 +94,8 @@ TROUBLE = re.compile(r"^(?:vol\w{1,4}|derob|stol|steal|fuit|leak|compromi|pirat|
 
 def opposite(first, then):
     """Whether the second answer says no where the dictionary's verdict is a plain yes, or the other way round: the model
-    may add to a verdict, never turn it over. A yes that passed over a trouble ("if my key was stolen") is the exception:
-    there the careful answer is the model's."""
+    may add to a verdict, never turn it over. A yes is the exception when words were passed over ("if someone copied my
+    key") and it rests on a protection, or one of them speaks of a trouble: there the careful answer is the model's."""
     data = first.problem.data or {}
     if not data.get("verdict"):
         return False
@@ -103,7 +103,8 @@ def opposite(first, then):
     if not (a and b):
         return False
     yes, then_yes = (m.group(1).lower() in ("oui", "yes") for m in (a, b))
-    return yes != then_yes and not (yes and any(TROUBLE.match(w) for w in data.get("unread") or []))
+    unread = data.get("unread") or []
+    return yes != then_yes and not (yes and (unread and data.get("guards") or any(TROUBLE.match(w) for w in unread)))
 
 
 def better(first, then):

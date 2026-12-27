@@ -113,13 +113,16 @@ class Client:
     def _load(self, until=None, on_text=None):
         """Loads the model, once any other open model has left the memory: two do not fit."""
         for other in list(_CLIENTS.values()):
-            if other is not self and other.running:
-                if not other.lock.acquire(timeout=_left(until)):  # its answer ends first
+            while other is not self and other.running:  # its answer ends first; looked at again, since its process may
+                if until is not None and time.time() >= until:  # end by itself while its owner waits for _LOADING
                     return None
-                try:
-                    other.stop()
-                finally:
-                    other.lock.release()
+                if other.lock.acquire(timeout=0.2):
+                    try:
+                        other.stop(5 if until is None else min(5, _left(until)))
+                    finally:
+                        other.lock.release()
+        if until is not None and time.time() >= until:
+            return None
         self.check()
         watch.tell("waking")
         self.proc = subprocess.Popen(self.command or [registry.python(), "-u", WORKER, self.engine.path], stdin=subprocess.PIPE,
@@ -244,8 +247,8 @@ class Client:
             finally:
                 self.lock.release()
 
-    def stop(self):
-        """Ends the process; its memory goes back to the system."""
+    def stop(self, grace=5):
+        """Ends the process; its memory goes back to the system. `grace`: seconds it has to end by itself."""
         p, self.proc, self.ready = self.proc, None, None
         if self.timer:
             self.timer.cancel()
@@ -254,7 +257,7 @@ class Client:
             return
         try:
             p.stdin.close()
-            p.wait(timeout=5)
+            p.wait(timeout=grace)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             p.kill()
             p.wait()

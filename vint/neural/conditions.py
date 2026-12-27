@@ -21,10 +21,11 @@ HERE = (r"\b(?:uniquement|seulement|juste|que|exclusivement|only|just|strictly) 
         r"|\b" + WISH + r"\b[^.?!]{0,12}\b" + NOBODY + r"[^.?!]{0,40}\b" + REACH +
         r"|\b" + WISH + r"\b[^.?!]{0,12}\b" + OTHERS + r"[^.?!]{0,15}\b(?:pas|not|cannot|can't|won't)\b[^.?!]{0,20}\b" + REACH +
         r"|\b(?:sans que|pas que|eviter que|empecher(?: que?)?|without|don't want|do not want|not want|prevent\w*|stop\w*)\b[^.?!]{0,12}\b" + OTHERS + r"[^.?!]{0,40}\b" + REACH)
+EASE = re.compile(r"\b(?:trouble|problem\w*|difficult\w*|issues?|mal|peine|besoin|need\w*)\b")  # "so no one has trouble connecting": the opposite wish
 LOOPBACK = r"(?:127\.0\.0\.1|localhost|\[?::1\]?)"
 PUBLISH = r"(?:(?:(?<![\w-])-p|--publish)[ =]?[\"']?|^[ \t]*-[ \t]+[\"']?(?=(?:[\d.]+:|\[[\da-f:]*\]:)?\d{2,5}:\d{2,5}(?:/\w+)?[\"']?[ \t]*(?:#.*)?$))"  # an option, or a line of a compose file
 # one published port: (address or nothing, port of the machine, port of the container)
-MAPPING = re.compile(PUBLISH + r"(?:([\d.]{7,15}|\[[\da-f:]*\]|localhost|\*):)?(\d{2,5}):(\d{2,5})\b", re.M)
+MAPPING = re.compile(PUBLISH + r"(?:([\d.]{7,15}|\[[\da-f:]*\]|localhost|\*):)?(\d{2,5}):(\d{2,5})\b(/udp\b)?", re.M)
 OPEN_TO_ALL = [  # (what a command says, what makes it local, the option to write)
     (r"(http\.server\b(?:[ \t]+\d{2,5})?)(?![^\n`]*(?:--bind|-b)\b)", r"http\.server\b[^\n`]*(?:--bind|-b)[ =]" + LOOPBACK, "{0} --bind 127.0.0.1"),
     (r"((?:--(?:host|bind|address|listen|ip)|-b|-H)[ =]0\.0\.0\.0)", r"(?:--(?:host|bind|address|listen|ip)|-b|-H)[ =]" + LOOPBACK, "127.0.0.1"),
@@ -36,8 +37,8 @@ FORWARD = re.compile(r"port-forward[^\n`]{0,80}?\s(\d{2,5}):(\d{2,5})\b")
 
 
 def published(answer):
-    """[(what is written, whether only this machine reaches it, port of the machine, port of the container)]"""
-    return [((m.group(1) + ":" if m.group(1) else "") + f"{m.group(2)}:{m.group(3)}", bool(m.group(1) and re.fullmatch(LOOPBACK + r"|127\.[\d.]+", m.group(1))), m.group(2), m.group(3)) for m in MAPPING.finditer(answer)]
+    """[(what is written, whether only this machine reaches it, port of the machine, port of the container, "/udp" or "")]"""
+    return [((m.group(1) + ":" if m.group(1) else "") + f"{m.group(2)}:{m.group(3)}", bool(m.group(1) and re.fullmatch(LOOPBACK + r"|127\.[\d.]+", m.group(1))), m.group(2), m.group(3), m.group(4) or "") for m in MAPPING.finditer(answer)]
 
 
 def broken(question, history, answer, lang="fr"):
@@ -48,10 +49,10 @@ def broken(question, history, answer, lang="fr"):
     ports = published(answer)
     inside, outside = re.findall(INSIDE, said), re.findall(OUTSIDE, said)
     right = (outside[0], inside[0]) if len(set(inside)) == 1 and len(set(outside)) == 1 and inside[0] != outside[0] else None
-    if re.search(HERE, said):
-        here = {host for _, local, host, _ in ports if local}  # written both ways: the answer explains the difference
-        for text, local, host, to in ports:
-            if not local and host not in here:
+    if any(not EASE.search(m.group(0)) for m in re.finditer(HERE, said)):
+        here = {(host, kind) for _, local, host, _, kind in ports if local}  # written both ways: the answer explains the difference
+        for text, local, host, to, kind in ports:
+            if not local and (host, kind) not in here:
                 host, to = right if right == (to, host) else (host, to)
                 out.append(f"`{text}` ouvre à tout le réseau, alors que c'est demandé pour cette machine seulement : `127.0.0.1:{host}:{to}`" if fr else
                            f"`{text}` opens it to the whole network, while it is wanted on this machine only: `127.0.0.1:{host}:{to}`")
@@ -64,7 +65,7 @@ def broken(question, history, answer, lang="fr"):
                            f"`{m.group(0)}` opens it to the whole network, while it is wanted on this machine only: `{narrower}`")
                 break
     if right:
-        pairs = [(host, to) for _, _, host, to in ports] + FORWARD.findall(answer)
+        pairs = [(host, to) for _, _, host, to, _ in ports] + FORWARD.findall(answer)
         if right[::-1] in pairs and right not in pairs:
             out.append(f"ports inversés : c'est `{right[0]}:{right[1]}`, le port de la machine d'abord, puis celui du conteneur ou du service" if fr else
                        f"ports the wrong way round: it is `{right[0]}:{right[1]}`, the machine's port first, then the container's or the service's")

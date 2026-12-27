@@ -39,7 +39,7 @@ HOST = "My container listens on port 80. Publish it on port 8080 on the host onl
 
 
 @pytest.mark.parametrize("answer, said", [
-    ("docker run -p 0.0.0.0:8080:80 nginx", 1), ("docker run -p '[::]:80:8080' nginx", 2), ("docker run -p 127.0.0.1:8080:80 -p 8081:80 nginx", 1), ("docker run -p [::1]:8080:80 nginx", 0),
+    ("docker run -p 0.0.0.0:8080:80 nginx", 1), ("docker run -p '[::]:80:8080' nginx", 2), ("docker run -p 127.0.0.1:8080:80 -p 8081:80 nginx", 1), ("docker run -p [::1]:8080:80 nginx", 0), ("docker run -p 127.0.0.1:8080:80/tcp -p 0.0.0.0:8080:80/udp nginx", 1),
     ('services:\n  web:\n    ports:\n      - "8080:80"\n', 1), ('services:\n  web:\n    ports:\n      - "127.0.0.1:8080:80"\n', 0)])
 def test_each_published_port_is_read_by_itself(answer, said):
     out = broken(HOST, [], answer, "en")
@@ -47,7 +47,7 @@ def test_each_published_port_is_read_by_itself(answer, said):
 
 
 @pytest.mark.parametrize("q, local", [
-    ("Serve files so anyone can connect", False), ("les autres ne peuvent pas se connecter à mon serveur web", False), ("it works for me but nobody else can connect", False), ("je veux que les autres puissent se connecter", False),
+    ("Serve files so anyone can connect", False), ("les autres ne peuvent pas se connecter à mon serveur web", False), ("it works for me but nobody else can connect", False), ("je veux que les autres puissent se connecter", False), ("Serve files so no one has trouble connecting.", False),
     ("publish it so nobody else can reach it", True), ("je ne veux pas que les autres y accèdent", True), ("others should not be able to access it", True), ("sans que personne d'autre puisse y accéder", True)])
 def test_a_complaint_is_not_a_condition(q, local):
     assert bool(broken(q, [], "`python3 -m http.server 8000`")) is local
@@ -55,6 +55,8 @@ def test_a_complaint_is_not_a_condition(q, local):
 
 @pytest.mark.parametrize("text, kept", [
     ("Do not run this unless you have console access, as the provided documents warn.\n`sudo ufw deny 22/tcp`", "Do not run this unless you have console access. `sudo ufw deny 22/tcp`"),
+    ("Run `ufw deny 22/tcp` as the provided documents suggest but only if you have console access.", "Run `ufw deny 22/tcp` but only if you have console access."),
+    ("Ferme le port 23, comme les documents fournis le conseillent.", "Ferme le port 23."),
     ("D'après les documents fournis, le port 5060 est celui de SIP.", "Le port 5060 est celui de SIP."), ("The provided documents warn that you should never expose Redis.", None),
     ("Je n'ai rien trouvé dans les documents fournis. Essaie `ss -ltnp`.", "Essaie `ss -ltnp`.")])
 def test_what_a_remark_on_the_documents_holds_for_the_user_stays(text, kept):

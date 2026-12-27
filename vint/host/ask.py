@@ -52,7 +52,7 @@ WALL = r"\bpare-?feu\b|\bfirewall\b|\bregles? (?:de )?(?:pare-?feu|reseau|filtra
 # when it is whole, and closed by the end of its clause: in "ufw is enabled, deny SSH" the second half is an order
 _POLICY = r"(?:un |une |le |la |a |the |its )?(?:(?:refus|blocage|politique|policy|default|deny|drop|reject|entree|entrante?s?|incoming|inbound|traffic|trafic|par defaut|by default|en|in|de|of|the|tout|all)\b ?)+"
 IN_PLACE = (r"\b(?:est|is|already|deja) (?:deja |bien |already )?(?:actif|active|activee?|enabled|en place|running|on)\b"
-            r"(?:(?:[ ,]+(?:et |and )?(?:avec|with|en|in) " + _POLICY + r"|[ ,]+(?:et |and )?(?=[a-z ]{0,40}\b(?:defaut|default|policy|politique)\b)" + _POLICY + r")(?=\s*(?:[,.;:!?]|$|\b(?:et|and|mais|but|puis|then|je|i|comment|how)\b)))?")
+            r"(?:(?:[ ,]+(?:et |and )?(?:avec|with|en|in) " + _POLICY + r"|[ ,]+(?:et |and )?(?=[a-z ]{0,40}\b(?:defaut|default|policy|politique)\b)" + _POLICY + r")(?=\s*(?:[,.;!?]|$|\b(?:et|and|mais|but|puis|then|je|i|comment|how)\b)))?")
 HOWTO = r"\b(?:comment|commandes?|regles?|how (?:do|to|can|would)|commands?|rules?|donne\w*|give me|montre\w*|show me|ecris|write|configur\w*|je (?:veux|voudrais|souhaite|dois|cherche)|i (?:want|need|would like|have to)|i'd like|peux-tu|tu peux|peut-on|can you|aide\w*|help)\b"
 
 # what a request may hold beside its verbs, services, ports and addresses, and that changes nothing to it
@@ -70,6 +70,9 @@ some still such syntax sysadmin thanks thank that the them then there these they
 exact precis precise clean simple simplement simply vite quickly quick rapidement maintenant toujours always rien nothing d'abord first firewall ufw firewalld nftables nft iptables windows defender netsh powershell pare-feu tcp udp
 publique public internet acceder accede accedent joindre atteindre puisse puissent reach access connect who whom else others anyone j m n t d l c qu ne mais ping_ monde_ world exterieur outside dehors autoriser bloquer accessible accessibles joignable reachable externe externes external configure configurer configuration config regler regle ecris ecrire montre montrer montres montrez cherche
 """.split()) - {"vers_", "ssh_", "box_", "default_", "out_", "through_", "monde_", "ping_"}
+
+
+STATE = "§"  # stands in the text for what was said of the state
 
 
 @dataclass
@@ -101,10 +104,13 @@ def tool(f, system=""):
 def _clauses(f):
     """The clauses of a request: cut at its punctuation, at "but", and at an "and" that a new verb follows."""
     cut = re.compile(r"\s*[;,:!?]\s+|\s*[;,!?]\s*$|\.(?:\s+|$)|\s+(?=(?:mais|but|puis|then|ensuite|sauf que)\b)|\s+(?:et|and|&|\+)\s+(?=(?:(?:que|de|d'|aussi|also|to|i|je|on|we|nous|le|la|les|the|tout|toute|tous|all|everything|reste|rest|port|ports|\d+)\s+){0,4}" + VERB + r"|(?:pas|not)\b)")
-    out = []
+    out, apart = [], False
     for part in cut.split(f):
         part = (part or "").strip()
         if not part:
+            continue
+        if part == STATE:
+            apart = True
             continue
         verbs = re.sub(STANDS, " ", part)
         c = Clause(part, bool(re.search(OPEN, verbs)), bool(re.search(SHUT, verbs)), bool(re.search(LIMIT, verbs)))
@@ -114,10 +120,11 @@ def _clauses(f):
                 continue
             c.not_these = True
             out.append(c)
-        elif c.opens or c.shuts or c.limits or not out or out[-1].not_these:
+        elif c.opens or c.shuts or c.limits or not out or out[-1].not_these or apart and _ports(part):  # past the state, a bare service goes on with nothing
             out.append(c)
         else:
             out[-1].text += " , " + part
+        apart = False
     return out
 
 
@@ -232,7 +239,7 @@ def read(question, subject, lang="en"):
     if re.search(LOOKS, f) or re.search(OPINION, f) or re.search(LOGIN, f) or not named and (re.search(BROKEN, f) or re.search(ROUTER, f)):
         return None
     clauses, unknown = [], []
-    for c in _clauses(re.sub(IN_PLACE, " , ", f)):
+    for c in _clauses(re.sub(IN_PLACE, f" , {STATE} , ", f)):
         apart = _by_source(c)
         clauses += apart or [c]
         unknown += [] if apart else [c.text]

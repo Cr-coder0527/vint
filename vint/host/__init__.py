@@ -89,6 +89,9 @@ def _rules(q, f, subj, history, fr):
     if p is None:
         return None
     if isinstance(p, ask.Unclear):
+        w = conf.wants(q, subj)
+        if w and w[0] == "port" and conf.PAIR.search(f):
+            return None  # "passer SSH du 22 au 2244, réservé à 192.0.2.5": a move, whose rule is one of the steps
         return _not_sure(p, fr)
     if history:  # "i use ssh on port 2222", said earlier: each service on the port the user gave it
         moved = {s.usual: s.port for s in subject.read(q, history).services if s.told}
@@ -406,7 +409,7 @@ def _verdict(q, f, subj, history, fr):
         r.data = {"look": "listener"}
         return r
     r = _solution("judged", got, method="verdict")
-    r.data = {"verdict": True, "firm": verdict.firm(subj)}
+    r.data = {"verdict": True, "firm": verdict.firm(subj), "guards": sorted(subj.guards)}
     return r
 
 

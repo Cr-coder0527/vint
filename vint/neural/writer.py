@@ -142,9 +142,10 @@ def split(text, thinking):
 
 DOCUMENTS = (r"(?:(?:les?|ces?|un|des|mes|aucun(?: des)?) (?:documents?|sources?|passages?) (?:que j'ai(?: trouvée?s?| reçue?s?)?|qui m'ont été \\w+|fournie?s?|trouvée?s?|données?|à ma disposition|disponibles?(?= ne))"
              r"|(?:the|these|my|none of the) (?:(?:provided|given|available) (?:documents?|sources?|passages?)|(?:documents?|passages?) (?:(?:that )?I (?:have|found|was given)|provided|given|(?=do(?:es)? not|don't))))")
-ABOUT_DOCUMENTS = re.compile(r"(?:^|(?<=[.!?\n])[ \t]*)[^.!?\n]*\b" + DOCUMENTS + r"[^.!?\n]*(?:[.!?]+|$)", re.I | re.M)
-FROM_DOCUMENTS = re.compile(r"\b(?:d'après|selon|dans|according to|based on|as per|per|in) " + DOCUMENTS + r"\s*,\s*", re.I)
-AS_DOCUMENTS = re.compile(r"\s*(?:,\s*|\(\s*)?\b(?:comme|ainsi que|d'après|selon|as|according to|based on|per) (?:l'indiquent |le disent |le précisent |le montrent )?" + DOCUMENTS + r"[^.!?,\n)]*\)?", re.I)
+ABOUT_DOCUMENTS = re.compile(r"(?:^|(?<=[.!?\n]))[^.!?\n]*\b" + DOCUMENTS + r"[^.!?\n]*(?:[.!?]+|$)", re.I | re.M)
+FROM_DOCUMENTS = re.compile(r"\b(?:d'après|selon|dans|according to|based on|as per|per|in) " + DOCUMENTS + r" ?, ?", re.I)
+SAY = r"(?: (?:(?:l'|le |vous |te )?(?:indiqu|dis|précis|montr|conseill|recommand|expliqu|suggèr)\w*|(?:also )?(?:warn|say|suggest|indicat|show|recommend|explain|stat|advis|not|mention)\w*))?"
+AS_DOCUMENTS = re.compile(r"(?:, | \(| )?\b(?:comme|ainsi que|d'après|selon|as|according to|based on|per) (?:l'indiquent |le disent |le précisent |le montrent )?" + DOCUMENTS + SAY + r"(?![ ]?[\w'])\)?|(?:, | )\b(?:as|comme) " + DOCUMENTS + SAY + r"(?= (?:but|mais|and|et|unless|sauf|only|if|si)\b)", re.I)
 # an order, a warning or a command: what the user needs, whoever is said to say it
 MATTERS = re.compile(r"`|\*\*|\b(?:ne (?:pas )?(?:lanc|exécut|utilis|ouvr|ferm|fai|expos|laiss|supprim|redémarr|partag|touch)\w*|do not (?:run|use|open|close|do|expose|leave|delete|restart|share)|don't (?:run|use|open|close|do|expose|leave|delete|restart|share)|never|jamais|avant de|before|sinon|otherwise|unless|sauf si|attention|warning|careful|danger\w*|warns?|avertiss\w+|must|il faut|make sure|assure-toi)\b", re.I)
 

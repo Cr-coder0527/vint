@@ -14,7 +14,7 @@ from vint.host import subject as sub
 from vint.host import ask, wall
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "settings.json")
-ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b|\bhow\s*\?"
+ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:just )?(?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b|\bhow\s*\?"
 WHAT = [
     ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
     ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
@@ -83,7 +83,7 @@ def account(question):
     return ""
 
 
-PAIR = re.compile(r"\b(?:du|de|from) (?:le |the )?(?:port )?(\d{2,5}) (?:au|a|vers|to|sur|pour) (?:le |the )?(?:port )?(\d{2,5})(?![\d.])")
+PAIR = re.compile(r"\b(?:du|de|from) (?:le |the )?(?:port )?(\d{2,5}) (?:au|a|vers|to|sur|pour) (?:le |the )?(?:port )?(\d{2,5})(?!\d|\.\d)")
 BACK = r"\b(?:remet\w*|remis|revenir|reviens|retour\w*|repass\w*|back|restore|reset)\b"
 
 
@@ -96,35 +96,44 @@ def move(question, service):
     new = new_port(question, service)
     if new is None and re.search(BACK, f) and re.search(rf"\b(?:sur|vers|a|au|to|on|in|pour) (?:le |the )?(?:port )?(?:{service.usual}\b|(?:port )?(?:par defaut|habituel|normal|standard|default|usual))", f):
         new = service.usual
-    rest = {int(x) for x in re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d./])", f)} - {new}
+    rest = {int(x) for x in re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d/]|\.\d)", f)} - {new}
     old = rest.pop() if len(rest) == 1 else service.usual if new != service.usual else None
     return old, new
 
 
+TO = r"(?: (?:a|to|for|from|depuis|pour|par|by|de|l'adresse|l'ip|the|address|ip|le|reseau|network|les|adresses|aux?))*[ ,]*$"
+SOURCE = r"\b(?:depuis|from|venant de|coming from|que|only|just|juste|uniquement|seulement|pour|for|par|by|et|and|(?:limit|restr|reserv|autoris|allow|accept|ouver|open)\w*)" + TO
+MACHINE = r"(?:@|\b(?:sur|on|of|at|de|du|serveur|server|machine|host|hote|vps|pc|le|la|the|my|mon|ma)) ?$"
+STRICT = r"\b(?:limit\w*|restr\w+|reserv\w+|whitelist\w*|allow ?list\w*|liste blanche|trusted|de confiance)\b|\b(?:uniquement|seulement|exclusivement|only|just|rien que) (?:depuis|from|pour|for|par|by|a|to)\b|\b(?:depuis|from) [^.?!,;]{1,40} (?:uniquement|seulement|only)\b"
+
+
 def sources(question):
     """Who the new port is for: [] for anyone, the addresses and networks said; None when a limit is said and cannot be
-    read here ("only from my address", "sauf 192.0.2.9")."""
+    read here ("only from my address", "sauf 192.0.2.9"), or an address whose part in the request is not clear."""
     f = ask.SIX.sub(" ::1 ", fold(question))
     if "::1" in f or re.search(ask.EXCEPT, f) or re.search(ask.MY_OWN, f):
         return None
-    out = [m.group(1) for m in ask.ADDRESS.finditer(f) if re.search(r"\b(?:depuis|from|venant de|coming from|que|only|just|uniquement|seulement|pour|for|par|by|et|and)(?: (?:a|to|for|from|depuis|pour|par|by|de|l'adresse|l'ip|the|address|ip|le|reseau|network|les|adresses))*[ ,]*$", f[:m.start()])]
+    out = []
+    for m in ask.ADDRESS.finditer(f):
+        try:
+            ipaddress.ip_network(m.group(1), strict=False)
+        except ValueError:
+            return None
+        if re.search(SOURCE, f[:m.start()]):
+            out.append(m.group(1))
+        elif not re.search(MACHINE, f[:m.start()]):
+            return None
     if re.search(ask.MY_LAN, f):
         out.append(wall.EXAMPLE_LAN)
-    limits = re.search(r"\b(?:uniquement|seulement|exclusivement|only|just|rien que) (?:depuis|from|pour|for|par|by|a|to)\b|\b(?:depuis|from) [^.?!,;]{1,40} (?:uniquement|seulement|only)\b", f)
-    try:
-        for x in out:
-            ipaddress.ip_network(x, strict=False)
-    except ValueError:
-        return None
-    return None if limits and not out else list(dict.fromkeys(out))
+    return None if re.search(STRICT, f) and not out else list(dict.fromkeys(out))
 
 
 def new_port(question, service):
     """The port asked for: "sur le 2222", "vers 2222", "from 22 to 2222"; None when the user names none. The number of
     an operating system ("debian 12") is no port."""
     f = sub.without_versions(fold(question))
-    towards = re.findall(r"\b(?:vers|pour|to|en|a|sur|par|on|into|be|=)\s+(?:le |the |port |le port |the port )?(\d{2,5})(?![\d.])", f)
-    nums = [int(x) for x in towards or re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d.])", f)]
+    towards = re.findall(r"\b(?:vers|pour|to|en|a|sur|par|on|into|be|=)\s+(?:le |the |port |le port |the port )?(\d{2,5})(?!\d|\.\d)", f)
+    nums = [int(x) for x in towards or re.findall(r"(?<![\d.:/])(\d{2,5})(?!\d|\.\d)", f)]
     nums = [n for n in nums if 0 < n < 65536 and n != service.usual]
     return nums[-1] if nums else None
 
