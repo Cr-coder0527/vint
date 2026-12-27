@@ -65,7 +65,7 @@ def verified(t, evidence):
         return False
     if any(x.state != "confirmed" and re.search("|".join(DECISIVE), re.sub(r"['’]", " ", fold(x.text))) for x in c.claims):
         return False  # encrypted, in cleartext, open without a password: said, and backed by nothing
-    backed = c.subject_named and not c.counts["contradicted"] and c.claims and c.support >= 0.6 and c.answers
+    backed = c.subject_named and not c.counts["contradicted"] and c.proven and c.answers
     return bool(backed and (t.report.grounded or evidence is not None and evidence.found))
 
 

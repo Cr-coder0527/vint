@@ -120,7 +120,8 @@ def tidy(text):
     """Without the stammer of a model cut to 4 bits: "sont généralement généralement ouverts", "un mécanmécanisme". It is
     what the model prefers there, not a fault of the calculation (checked by reading its texts again at once)."""
     text = re.sub(r"\b([^\W\d_]{6,})(?:\s+\1)+(?=([^\W\d_])?)", lambda m: m.group(1) + (" " if m.group(2) else ""), text)
-    return re.sub(r"\b([^\W\d_]{5,})\1(?=[^\W\d_])", lambda m: m.group(1) if len(set(m.group(1))) > 2 else m.group(), text)  # not FFFFFFFFFFFF
+    text = re.sub(r"\b([^\W\d_]{5,})\1(?=[^\W\d_])", lambda m: m.group(1) if len(set(m.group(1))) > 2 else m.group(), text)  # not FFFFFFFFFFFF
+    return re.sub(r"(?<=[^\W\d_])([^\W\d_]{5,})\1\b", lambda m: m.group(1) if len(set(m.group(1))) > 2 else m.group(), text)  # "généralementlement"
 
 
 def split(text, thinking):

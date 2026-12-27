@@ -1,0 +1,123 @@
+"""A setting of a known service: its port, the address it listens on, a password, keys only for SSH, no root login.
+
+What to write and where comes from vint/data/settings.json (each entry names the documentation it was taken from);
+the values come from the question. The order never changes, because it is what keeps a user from locking themselves
+out: save the file, let the new port in, change the setting, test the file, restart, look, and only then close the
+old door."""
+import json
+import os
+import re
+
+from vint.family import fold
+from vint.host import subject as sub
+from vint.host import wall
+
+DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "settings.json")
+ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b"
+WHAT = [
+    ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
+    ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
+    ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"),
+    ("password", r"\b(?:met\w*|ajout\w+|defini\w+|chang\w+|activ\w+|cre\w+|configur\w+|protege\w* (?:par|avec)|set|add|enable|require|change|put)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?|authentifi\w+|authentication)\b"),
+    ("bind", r"\b(?:ecout\w+|listen\w*|bind\w*|joignable|accessible|repond\w*|reachable)\b[^.?!]{0,40}\b(?:local\w*|localhost|127\.0\.0\.1|loopback|machine)\b|\b(?:bind|lier|limiter|limit|restreindre)\b[^.?!]{0,30}\b(?:localhost|127\.0\.0\.1|loopback)\b"),
+]
+NO = r"\b(?:pourquoi|why|c'est quoi|what is|difference|est-ce (?:utile|necessaire|que ca sert)|is it (?:useful|worth|necessary)|a quoi (?:ca )?sert|faut-il|dois-je|should i)\b"
+
+
+def table():
+    with open(DATA, encoding="utf-8") as f:
+        return {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+
+
+def entry(service):
+    t = table()
+    e = service.entry or {}
+    return t.get(service.id) or t.get({"openssh": "ssh", "mqtt-tls": "mqtt"}.get(service.id, "")) or t.get(e.get("Protocol") or "")
+
+
+def wants(question, subject):
+    """(what to set, service, its settings) or None."""
+    f = fold(question)
+    if not re.search(ASKS, f) or re.search(NO, f):
+        return None
+    what = next((k for k, p in WHAT if re.search(p, f)), "")
+    s = subject.one
+    if what in ("keyonly", "noroot") and re.search(r"\bssh\b", f) and (s is None or s.id != "ssh"):
+        s = sub.services("ssh")[0]  # "la connexion root en ssh", "les clés ssh": SSH is what is to be set, not a way in
+    if s is None:
+        return None
+    known = entry(s)
+    if not what or known is None:
+        return None
+    if what in ("keyonly", "noroot") and "keyonly" not in known:
+        what = "password" if what == "keyonly" and re.search(r"\b(?:met\w*|ajout\w+|add|set)\b", f) else ""
+    if not what or what == "password" and s.id in ("ssh", "openssh") or what != "password" and what not in known:
+        return None
+    if what == "password" and "password" not in known and "password_commands" not in known:
+        return None
+    return what, s, known
+
+
+def _by(system, v):
+    return v if isinstance(v, str) else v.get("rhel" if system == "rhel" else "debian")
+
+
+def new_port(question, service):
+    """The port asked for: "sur le 2222", "vers 2222", "to 2222"; None when the user names none."""
+    f = fold(question)
+    nums = [int(x) for x in re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d.])", f)]
+    nums = [n for n in nums if 0 < n < 65536 and n != service.usual]
+    return nums[-1] if nums else None
+
+
+def steps(what, s, known, question, subject, fr):
+    """[(words, commands or None)] and what is assumed."""
+    system = subject.system if subject.system in ("debian", "ubuntu", "rhel") else "debian"
+    unit, path = _by(system, known["unit"]), _by(system, known["file"])
+    out, notes = [], []
+    port = s.port or s.usual
+    target = new_port(question, s) if what == "port" else port
+    if what == "port" and target is None:
+        target = {22: 2222}.get(s.usual, (s.usual or 8000) + 1)
+        notes.append(f"{target} est un exemple : prends le port libre que tu veux, au-dessus de 1024." if fr else f"{target} is an example: take any free port above 1024.")
+    values = {"port": target, "address": "127.0.0.1", "file": path}
+    if path.startswith("/"):
+        out.append(("Garder une copie du réglage actuel :" if fr else "Keep a copy of the current settings:", [f"sudo cp {path} {path}.bak"]))
+    if what == "port" and known.get("remote"):
+        t, _ = wall.tool("", system)
+        p = wall.Policy([wall.Rule(True, target, "tcp")], tool=t)
+        out.append((f"Laisser d'abord entrer le nouveau port au pare-feu ({wall.SHOWN[t]}), avant de toucher au service :" if fr else f"Let the new port in at the firewall first ({wall.SHOWN[t]}), before touching the service:", wall.compile(p).split("\n")[:1 if t == "ufw" else 2]))
+        if system == "rhel":
+            out.append(("Dire à SELinux que ce port est pour SSH :" if fr else "Tell SELinux this port is for SSH:", [f"sudo semanage port -a -t ssh_port_t -p tcp {target}"]))
+    if what == "password" and "password_commands" in known:
+        out = [("Définir le mot de passe :" if fr else "Set the password:", known["password_commands"])]
+        return out, notes, known, None
+    if what == "password" and known.get("before_password"):
+        out.append(("Créer le compte :" if fr else "Create the account:", [known["before_password"]]))
+    if what == "keyonly":
+        out.append(("Vérifier d'abord que la connexion par clé marche, sinon tu te fermes la porte :" if fr else "First check that logging in with a key works, or you lock yourself out:", ["ssh -o PasswordAuthentication=no USER@SERVER"]))
+    where = f"`{path}`" + (f", {'dans' if fr else 'in'} `{known['section']}`" if known.get("section") else "")
+    lines = [x.format(**values) for x in known[what]]
+    out.append((f"Mettre dans {where} :" if fr else f"Put in {where}:", lines))
+    if known.get("test"):
+        out.append(("Tester le fichier (rien ne s'affiche quand il est bon) :" if fr else "Test the file (nothing is printed when it is right):", [known["test"]]) if s.id in ("ssh", "openssh") else ("Tester le fichier :" if fr else "Test the file:", [known["test"]]))
+    go = [f"sudo systemctl {known['restart']} {unit}"]
+    if s.id in ("ssh", "openssh") and what == "port" and system == "ubuntu":
+        go = ["sudo systemctl daemon-reload", "sudo systemctl restart ssh.socket ssh.service"]
+        notes.append("Sur Ubuntu 24.04 et après, c'est `ssh.socket` qui tient le port : il relit `sshd_config` au `daemon-reload`. Avant la 22.10, `ssh.socket` ne sert pas : redémarre seulement `ssh`." if fr else
+                     "On Ubuntu 24.04 and later, `ssh.socket` holds the port: it reads `sshd_config` again at `daemon-reload`. Before 22.10 `ssh.socket` is not used: restart `ssh` only.")
+    out.append(("Appliquer :" if fr else "Apply:", go))
+    if what == "password" and known.get("after_password"):
+        out.append(("Choisir le mot de passe :" if fr else "Choose the password:", [known["after_password"]]))
+    if known.get("effective") and what in ("port", "keyonly", "noroot"):
+        out.append(("Lire ce que le service applique vraiment (un fichier de `sshd_config.d` peut l'emporter) :" if fr else "Read what the service really applies (a file in `sshd_config.d` can win):", [known["effective"]]))
+    if what in ("port", "bind"):
+        out.append(("Vérifier l'adresse et le port en écoute :" if fr else "Check the address and port it listens on:", [f"sudo ss -ltnp | grep :{target}"]))
+    if known.get("remote"):
+        out.append(("Sans fermer ta session actuelle, en ouvrir une autre :" if fr else "Without closing your current session, open another one:", [known["try"].format(port=target)]))
+    elif what == "password" and known.get("try"):
+        out.append((f"Vérifier que l'accès sans mot de passe est refusé (réponse attendue : `{known['expect']}`) :" if fr else f"Check that access without a password is refused (expected answer: `{known['expect']}`):", [known["try"]]))
+    if what == "port" and known.get("remote"):
+        notes.append(f"Quand la nouvelle connexion marche, et seulement là, ferme l'ancien port ({s.usual}) au pare-feu." if fr else f"Once the new connection works, and only then, close the old port ({s.usual}) at the firewall.")
+        notes.append("Changer de port réduit le bruit des robots, pas le risque : la vraie protection est la connexion par clé." if fr else "Another port cuts the bots' noise, not the risk: what protects is logging in with a key.")
+    return out, notes, known, target

@@ -10,7 +10,8 @@ from vint.chat_format import detect_lang
 from vint.neural import figures, network, registry, route
 
 LEGACY_STATUS = {"calculated": "ok", "verified": "ok", "ok": "ok", "unconfirmed": "unsure", "unsure": "unsure", "sourced": "ok", "clarify": "unsure",
-                 "cannot_confirm": "unknown", "no_answer": "unknown", "abstained": "unknown"}
+                 "cannot_confirm": "unknown", "no_answer": "unknown", "abstained": "unknown",
+                 "judged": "ok", "guided": "ok", "unseen": "unknown", "chat": "ok"}
 
 
 def research_for(question, analysis, choice, network, tools=None, mode=None, on_step=None):

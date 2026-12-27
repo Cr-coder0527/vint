@@ -79,10 +79,12 @@ class Claim:
     source: str = None  # label of the passage that backs or contradicts it
     support: float = 0.0
     why: str = ""
+    proof: str = ""  # the sentence of the source that says it
+    near: float = 0.0  # how much of the claim that sentence says by itself
 
     def as_dict(self):
         return {"text": self.text[:160], "state": self.state, "source": self.source, "support": round(self.support, 2),
-                "why": self.why}
+                "why": self.why, "proof": self.proof[:320], "near": round(self.near, 2)}
 
 
 @dataclass
@@ -127,6 +129,16 @@ class Check:
             return 0.0
         n = self.counts
         return (n["confirmed"] + 0.5 * n["partial"]) / len(self.claims)
+
+    @property
+    def proven(self):
+        """What "verified" asks (both ways to decide, vint/reasoning.py and vint/neural/decide.py): every claim finds
+        its words in one place of a source, not scattered over a page; none is left without a source. A share of
+        backed claims was enough before: an answer with one false sentence out of three was called verified."""
+        if not self.claims or self.counts["contradicted"]:
+            return False
+        held = [c for c in self.claims if c.state == "confirmed" and c.near >= NEAR]
+        return len(held) * 3 >= len(self.claims) * 2 and all(c in held or c.state in ("confirmed", "partial") and c.near >= NEAR / 2 for c in self.claims)
 
     @property
     def language(self):
@@ -258,6 +270,22 @@ def split_claims(text):
     return out
 
 
+NEAR = 0.5  # the share of a claim that one place of the source (two sentences in a row) has to say
+
+
+def proof_in(claim, passage_text, passage_title="", given=frozenset()):
+    """(share, excerpt): the two sentences in a row of a passage that say the most of a claim, or the one line of a
+    card. The title counts for the terms (an article is about its title), never for the excerpt."""
+    lines = [x.strip() for x in re.split(r"\n|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«\"(])|\s\|\s", passage_text or "") if len(x.strip()) >= 8][:400]
+    best, where = 0.0, ""
+    for i, line in enumerate(lines):
+        for part in (line, " ".join(lines[i:i + 2])):
+            s = _support(claim, part, passage_title, given)
+            if s > best + 1e-9:
+                best, where = s, part
+    return best, re.sub(r"\s+", " ", where)
+
+
 def _support(claim, passage_text, passage_title="", given=frozenset()):
     """How much of a claim a passage says. `given`: the subject's own names, which any passage about it holds and
     which prove nothing ("SNMP sert à envoyer du courrier" is not backed by a text because it names SNMP)."""
@@ -277,10 +305,23 @@ def _negates(claim, passage_text):
     negative sentence in four would be called wrong.)"""
     f = re.sub(r"['’]", " ", fold(claim))
     if not NEGATED.search(f):
-        return False
+        return _denied(claim, passage_text)
     said = words(claim)
     near = [s for s in sentences(passage_text) if len(said & words(s)) >= 2]
     return not any(NEGATED.search(re.sub(r"['’]", " ", fold(s))) for s in near)
+
+
+DENIES = re.compile(r"\b(?:ne|n|jamais|not|never|cannot|doesn t|don t|isn t|aren t|won t|can t)\b")
+
+
+def _denied(claim, passage_text):
+    """The other way round: "UDP garantit la livraison" where the passage says that it does not. Every sentence that
+    says most of the claim's words says them with a negation."""
+    said = words(claim)
+    if len(said) < 2:
+        return False
+    near = [s for s in sentences(passage_text) if len(said & words(s)) * 3 >= len(said) * 2]
+    return bool(near) and all(DENIES.search(re.sub(r"['’]", " ", fold(s))) for s in near)
 
 
 # what changes everything about a service: a source has to say it, sharing the other words is no proof
@@ -568,15 +609,23 @@ def check_answer(text, understanding, passages=(), rfcs=None, known=None, questi
             ch.claims.append(Claim(c, "contradicted", opp[0], 0.0, opp[1]))
             ch.contradictions.append(opp[1])
             continue
-        best, label = 0.0, None
+        best, label, seen = 0.0, None, []
         for lab, title, ptext in passages:
             s = _support(c, ptext, title, given)
-            if s >= 0.62 and s > best and (_negates(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared))):
+            turned = s >= 0.62 and s > best and (_negates(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared)))
+            if turned:
                 s = 0.5  # the words are there, not what the claim says with them
+            if s >= 0.38 and not turned:  # nor can that passage be its proof
+                seen.append((s, lab, title, ptext))
             if s > best:
                 best, label = s, lab
         state = "confirmed" if best >= 0.62 else "partial" if best >= 0.38 else "unconfirmed"
-        ch.claims.append(Claim(c, state, label if state != "unconfirmed" else None, best))
+        near, where, source = 0.0, "", label
+        for s, lab, title, ptext in sorted(seen, key=lambda x: -x[0])[:4]:  # the place that says it best, among the passages that say the most
+            n_, w_ = proof_in(c, ptext, title, given)
+            if n_ > near:
+                near, where, source = n_, w_, lab
+        ch.claims.append(Claim(c, state, (source or label) if state != "unconfirmed" else None, best, "", where, near))
     ft = fold(text or "")
     lang = getattr(u, "lang", "fr")
     own = describes.own_words(main, rfcs, lang) if main else frozenset()

@@ -52,6 +52,13 @@ STATUS = {
     "abstained": ("insufficient", "l'opération demandée n'est pas disponible : Vint le dit au lieu d'en donner une autre",
                   "the operation asked is not available: Vint says so instead of giving another one"),
     "no_answer": ("insufficient", "pas de réponse", "no answer"),
+    # vint/host: the user's own machine and services
+    "judged": ("very_likely", "verdict déduit de la fiche du service et de l'endroit d'où il est joignable, pas écrit par le modèle",
+               "verdict worked out from the service's card and from where it can be reached, not written by the model"),
+    "guided": ("very_likely", "commandes tirées de la documentation, avec les valeurs de ta question ; rien n'a été lancé",
+               "commands taken from the documentation, with the values of your question; nothing was run"),
+    "unseen": ("insufficient", "Vint ne voit pas ta machine : la réponse dit comment le voir",
+               "Vint does not see your machine: the answer says how to see it"),
 }
 
 # The diagnosis (vint/diag): a setting computed as wrong is confirmed (by calculation on the settings given); that it
@@ -82,6 +89,7 @@ CHECK_FR = {"read twice, same result": "lu deux fois, même résultat", "recompu
             "recomputed: inside the network, no overlap, enough hosts each": "recalculé : dans le réseau, sans chevauchement, assez d'hôtes pour chacun",
             "product of the factors": "produit des facteurs", "multiplied back": "remultiplié", "expanded again": "redéveloppé",
             "each network computed again from its address and mask": "chaque réseau recalculé depuis son adresse et son masque",
+            "rules read back and simulated": "règles relues et simulées", "read as such in the conversation": "lu tel quel dans la conversation",
             "converted back": "reconverti", "boundary put back into both sides": "borne remise des deux côtés", "added up again": "réadditionné",
             "Bellman-Ford, and each path added up again": "Bellman-Ford, et chaque chemin réadditionné",
             "each MSS computed again from its MTU": "chaque MSS recalculée à partir de sa MTU"}

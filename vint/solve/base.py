@@ -64,6 +64,7 @@ class Solution:
     limits: list = field(default_factory=list)  # operations understood but not available: said, never replaced by another
     answered: bool = True  # False when nothing asked was computed (every part is a limit)
     provenance: dict = None  # what it rests on, in six kinds (vint/provenance.py ledger)
+    status: str = ""  # the answer's status when it is not a calculation: judged, guided, unseen (vint/host)
 
     @property
     def complete(self):

@@ -463,12 +463,16 @@ def answer(brain, tools, history, question, hide_think=False, max_tools=3, effor
 
 
 def exercise(tools, history, question, mode=None):
-    """The Solution of an exercise (vint/solve), None when it is not one or in tcpcat's report modes."""
+    """The Solution of an exercise (vint/solve), else of a question on the user's own services (vint/host).
+    None when it is neither, or in tcpcat's report modes."""
     if mode in ("report", "analysis"):
         return None
+    from vint import host
     from vint.provenance import language
     from vint.solve import solve
-    return solve(question, history, language(question, history, tools.lang))
+    lang = language(question, history, tools.lang)
+    r = solve(question, history, lang)
+    return r if r is not None else host.read(question, history, lang)  # then the user's own machine and services
 
 
 def segments(r):

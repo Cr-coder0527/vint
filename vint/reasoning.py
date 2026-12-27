@@ -56,7 +56,7 @@ from vint.chat_format import detect_lang
 from vint.family import LEVELS, fold, spec as level_spec
 
 NOTE_UNCONFIRMED = {"fr": "Non confirmé : {items}.", "en": "Not confirmed: {items}."}
-UNCHECKED = {"fr": "aucun de mes essais ne passe mes vérifications", "en": "none of my tries passes my checks"}
+NONE_PASS = {"fr": "aucun de mes essais ne passe mes vérifications", "en": "none of my tries passes my checks"}
 # a try that declines ("ce n'est pas mon domaine", "I would not be reliable"): already an abstention, kept as it is
 GIVES_UP = re.compile(r"\b(?:je ne m occupe que|ce n est pas mon domaine|je ne serais pas fiable|je risquerais d inventer|"
                       r"je prefere ne pas repondre|not my (?:field|domain|area)|i only (?:deal|handle|cover)|"
@@ -131,7 +131,7 @@ class Try:
 @dataclass
 class Result:
     segs: list
-    status: str  # calculated, verified, ok, sourced, clarify, unconfirmed, unsure, cannot_confirm, no_answer
+    status: str  # calculated, judged, guided, unseen, chat, verified, ok, sourced, clarify, unconfirmed, unsure, cannot_confirm, no_answer
     profile: str
     level: str
     tries: list = field(default_factory=list)
@@ -158,6 +158,19 @@ class Result:
     @property
     def report(self):
         return self.tries[self.kept].report if self.tries else verify.Report()
+
+
+SMALL_TALK = re.compile(r"^\s*(?:merci|thanks|thank you|thx|salut|bonjour|bonsoir|hello|hi|hey|coucou|yo|bye|au revoir|a plus|bonne (?:nuit|soiree|journee)|good (?:night|morning|evening)|super|cool|parfait|top|genial|great|nice)\b"
+                        r"|\b(?:t'es qui|tu es qui|qui es[- ]tu|c'est qui vint|who are you|what are you|(?:comment )?tu t'appelles|your name|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do|(?:ca|tu) vas? bien|how are you|ca va)\b")
+
+
+def is_chat(question):
+    """A greeting, thanks, or a question about Vint itself, with nothing else in it."""
+    f = fold(question)
+    if len(f.split()) > 9 or re.search(r"\d", f) or not SMALL_TALK.search(f):
+        return False
+    from vint.host import subject
+    return not subject.services(question)
 
 
 def _first_card(segs):
@@ -250,7 +263,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         res.diagnostic = diagnostic(res, {})
     tools.lang = res.lang = problem.lang
     res.problem = problem
-    res.status = "clarify" if problem.missing else "abstained" if getattr(problem, "limits", None) and not getattr(problem, "answered", True) else "calculated"
+    res.status = problem.status if getattr(problem, "status", "") else "clarify" if problem.missing else "abstained" if getattr(problem, "limits", None) and not getattr(problem, "answered", True) else "calculated"
     res.seconds = time.time() - t0
     res.diagnostic["calculation"] = problem.as_dict()
     res.diagnostic["status"] = res.status
@@ -620,7 +633,8 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
                       sum(x.tokens for x in tries), research, skipped, [], lang, u, ev_docs, comp)
 
     unchecked = False
-    if not legacy and u is not None and whole:
+    chat = not legacy and is_chat(question)  # "salut", "merci", "t'es qui ?": nothing to check, nothing to doubt
+    if not legacy and u is not None and whole and not chat:
         passing = [x for x in whole if usable(x, u, ev_docs)]
         if not passing:
             res = from_documents()
@@ -657,11 +671,13 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         c = best.check
         # ...and that deal with what was asked: an RFC's card recited for "how does QUIC limit
         # amplification?" is true and about QUIC, and answers nothing
-        backed = c.subject_named and not c.counts["contradicted"] and c.claims and c.support >= 0.6 and c.answers
+        backed = c.subject_named and not c.counts["contradicted"] and c.proven and c.answers
         if status == "verified" and not backed:
             status = "ok"
         elif status == "ok" and backed and (ev_docs is not None and ev_docs.found):
             status = "verified"
+    if chat and whole:
+        status = "chat"
     # agreement between tries is never a proof: an answer the group chose, or one no checker read, is not verified
     if status == "verified" and outvoted is not None and not legacy:
         status = "ok"
@@ -689,6 +705,8 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         ignored = [v for v in ignored if fold(v) == fold(u.main)]
     if not whole:
         status = "no_answer"
+    elif chat:
+        pass
     elif ignored and spec.get("abstain"):
         # no try deals with what the question is about (Multihoming...): say so, never another subject
         segs = [s for s in segs if "text" not in s]
@@ -752,14 +770,17 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         status = "cannot_confirm"  # the kept try declines: say it is no answer, in its own words
     elif unchecked and status == "ok" and best.check is not None and not tool_backed(best):
         c0 = best.check
-        if spec.get("abstain") and (not c0.subject_named or not c0.relevant or not c0.first_answers
-                                    or not c0.answers or c0.describes is not None):
+        # at every level: an answer that neither names the subject nor uses one word of what is asked is about something
+        # else (SPF records for "le mot de passe de ma box"), and showing it "unconfirmed" helps nobody
+        elsewhere = bool(u is not None and u.main) and not c0.subject_named and not c0.answers
+        if elsewhere or spec.get("abstain") and (not c0.subject_named or not c0.relevant or not c0.first_answers
+                                                 or not c0.answers or c0.describes is not None):
             # every try leaves the question's subject aside ("IPv4 publique et privée" answered with what IPv6
             # changes): no answer about something else
             segs = [s for s in segs if "text" not in s] + [{"text": NO_INFO[lang].format(items=u.main or "…")}]
             status = "cannot_confirm"
         else:
-            segs.append({"text": NOTE_UNCONFIRMED[lang].format(items=UNCHECKED[lang])})
+            segs.append({"text": NOTE_UNCONFIRMED[lang].format(items=NONE_PASS[lang])})
             status = "unconfirmed"
     c = best.check if checked else None
     # its own words, from nowhere (a tool card is somewhere: what it backs is not replaced by documents)
