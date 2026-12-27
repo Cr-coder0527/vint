@@ -233,12 +233,12 @@ def gather(u, tools=None, research=None, lang="fr", k=4):
 
 def _articles(term, lang, but=()):
     """The opening of the articles a term stands for, in the user's language first: "commutateur" → "Commutateur réseau",
-    "VLAN" → "Réseau local virtuel"."""
-    out = []
-    for d in rag.articles_for(term, lang)[:2]:
+    "VLAN" → "Réseau local virtuel". An acronym without one: the passages that say what it stands for ("DSCP")."""
+    out, titles = [], rag.articles_for(term, lang)[:1]
+    for d in titles:
         if d not in but:
             out += rag.document(d, limit=3, lead_only=True)
-    return out
+    return out if titles else rag.spelled_passages(term, lang)
 
 
 def _in_context(found, main):

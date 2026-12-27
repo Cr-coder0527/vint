@@ -290,7 +290,7 @@ def entities(question, tools=None):
         if kind is None:
             continue
         if kind == "acronym":  # "TLS 1.3", "HTTP 2": the version is part of the name
-            v = re.match(r"\s+(?:v(?:ersion)?\s*)?(\d(?:\.\d)?)(?![\d.])", question[m.end():])
+            v = re.match(r"\s+(?:v(?:ersion)?\s*)?(\d(?:\.\d)?" + ("E?" if text == "Wi-Fi" else "") + r")(?![\d.])", question[m.end():])
             if v and not re.match(r"\s+\d{2,}", question[m.end():]):
                 text = f"{text} {v.group(1)}"
         k = key_of(text)
@@ -481,6 +481,10 @@ def _shown_in(text, e):
     return m.group(0) if m else e.text
 
 
+# "wifi 7", "wifi6e": the generation, written as the documents write it; not "wifi 5 GHz", nor a count ("wifi 6 bornes")
+WIFI_N = re.compile(r"\bwi-?fi\s?([4-8])(e)?\b(?!\s*(?:[,.]\d|ghz|g\b|mhz|fois|(?!(?:dans|sans|vs|versus|plus|moins|mais|pas|alors|depuis|sous|vers|chez|is|was|does|has|as)\b)[a-zà-ÿ]+s\b))", re.I)
+
+
 def _drop_parts(inside):
     phrases = [e for e in inside if e.kind == "phrase"]
     parts = {p for e in phrases for p in e.parts}
@@ -492,6 +496,7 @@ def understand(question, history=(), tools=None, lang=None):
     from vint import provenance
     whole = question
     question = provenance.declared(whole, history)  # a pasted passage names no subject of the user's (vint/provenance.py)
+    question = WIFI_N.sub(lambda m: f"Wi-Fi {m[1]}{(m[2] or '').upper()}", question)
     lang = lang or provenance.language(whole, history, "fr")
     ents = entities(question, tools)
     u = Understanding(question, lang)

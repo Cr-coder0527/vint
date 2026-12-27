@@ -18,6 +18,7 @@ CHARS_PER_TOKEN = 3.2  # French technical text, on the low side: a prompt must n
 DOCS_CHARS = 4500
 RELEVANT = 0.1  # score of a passage (vint/rag.py): below, it only shares words with the question
 OWN = {"from the subject's own document", "document titled by the subject"}
+SPELLED = "says what the acronym stands for"  # vint/rag.py
 KNOWLEDGE = {"define", "how", "compare", "why", "relation"}
 CALL = re.compile(r"<tool_call>\s*<function=([\w-]+)>(.*?)</function>\s*</tool_call>", re.S)
 PARAM = re.compile(r"<parameter=([\w-]+)>\n?(.*?)\n?</parameter>", re.S)
@@ -52,7 +53,7 @@ DOCS = """{question}
 <documents>
 {passages}
 </documents>
-The documents were found by Vint and may be off the subject: use only those that answer the question, and mark what you take from one with its number, like [1]. Do not mention the documents otherwise."""
+The documents were found by Vint and may be off the subject: use only those that answer the question, and mark what you take from one with its number, like [1]. When none answers it, answer from what you know. The user does not see them: never write what the documents say, contain or leave out."""
 
 
 def _tool(name, description, required=(), /, **params):
@@ -197,6 +198,11 @@ def lookups(question, tools, history=()):
     return segs
 
 
+def _opens(d):
+    """The opening of the subject's own article, or a passage that says what its acronym stands for."""
+    return OWN & set(d.why) and not d.section or SPELLED in d.why
+
+
 def passages(evidence, research=None, lang="fr", computed="", room=DOCS_CHARS):
     """The documents to give the model, numbered: what an exact engine computed, the official facts found online, then,
     for a question of knowledge, the best of each sub-question in turn, whole paragraphs, `room` characters in all. An
@@ -210,7 +216,7 @@ def passages(evidence, research=None, lang="fr", computed="", room=DOCS_CHARS):
     if evidence is None or u is not None and not KNOWLEDGE & set(getattr(u, "intents", None) or [getattr(u, "intent", "")]):
         return facts
     def first_read(d):  # the opening of the subject's own article, in the user's language, then the closest passages
-        opening = OWN & set(d.why) and not d.section
+        opening = _opens(d)
         return 0 if opening and d.lang == lang else 1 if opening else 2, -d.score
     lists = [sorted((d for d in docs if d.names_subject and d.text.strip()), key=first_read) for docs in [*(evidence.by_sub or []), evidence.general]]
     out, seen, used = facts, set(), 0
@@ -218,7 +224,7 @@ def passages(evidence, research=None, lang="fr", computed="", room=DOCS_CHARS):
         for docs in lists:
             if rank < len(docs):
                 d = docs[rank]
-                if d.score < RELEVANT and not (OWN & set(d.why) and not d.section):
+                if d.score < RELEVANT and not _opens(d):
                     continue
                 text = re.sub(r"\s+", " ", d.text).strip()[:1600]
                 if (d.label, text[:80]) in seen or used + len(text) > room:
