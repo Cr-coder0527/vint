@@ -110,8 +110,12 @@ def _rules(q, f, subj, history, fr):
     out = []
     if p.lockout:
         at = p.ssh or 22
-        out.append(((f"**Attention avant de lancer quoi que ce soit : SSH ({at}) n'est pas dans ta liste.** Si tu administres cette machine à distance, ces règles te coupent l'accès. Ajoute SSH, ou garde un accès direct." if fr else
-                     f"**Before you run anything: SSH ({at}) is not in your list.** If you manage this machine remotely, these rules cut you off. Add SSH, or keep direct access."), "INFERRED"))
+        if ask.shuts_ssh(p, at):
+            out.append(((f"**Attention avant de lancer : tu fermes SSH ({at}).** Si tu administres cette machine à distance, tu perds l'accès. Garde un accès direct, ou demande-moi « seulement depuis » ton adresse." if fr else
+                         f"**Before you run this: it closes SSH ({at}).** If you manage this machine remotely, you lose your way in. Keep direct access, or ask me for \"only from\" your address."), "INFERRED"))
+        else:
+            out.append(((f"**Attention avant de lancer quoi que ce soit : SSH ({at}) n'est pas dans ta liste.** Si tu administres cette machine à distance, ces règles te coupent l'accès. Ajoute SSH, ou garde un accès direct." if fr else
+                         f"**Before you run anything: SSH ({at}) is not in your list.** If you manage this machine remotely, these rules cut you off. Add SSH, or keep direct access."), "INFERRED"))
     does = _does(p, fr)
     out.append((does + (f" ({wall.SHOWN[p.tool]}{'' if p.said_tool else ', le plus courant sur Debian et Ubuntu' if fr and p.tool == 'ufw' else ', the most common on Debian and Ubuntu' if p.tool == 'ufw' else ''}) :" if fr else f" ({wall.SHOWN[p.tool]}{'' if p.said_tool else ', the most common on Debian and Ubuntu' if p.tool == 'ufw' else ''}):"), "USER_INPUT"))
     out.append((_code(lines, shell), "CALCULATED", "vint/host/wall.py"))

@@ -495,3 +495,11 @@ def test_what_is_in_place_is_not_what_is_asked():
 def test_ssh_moved_to_another_port_keeps_the_old_way_in_until_the_new_one_works(q):
     r = ask(q, lang="en" if q.startswith("i ") else "fr")
     assert r.data["target"] == 2228 and r.text.index("ufw allow 2228") < r.text.index("systemctl restart") < r.text.index("ssh -p 2228")
+
+
+def test_closing_ssh_itself_is_said_first():
+    r = ask("je veux bloquer le port 22 avec ufw")
+    assert r.text.startswith("**Attention avant de lancer : tu fermes SSH (22).**") and r.data["careful"]
+    assert ask("block ssh with ufw", lang="en").text.startswith("**Before you run this: it closes SSH (22).**")
+    for q in ("autorise ssh seulement depuis 192.0.2.10 avec ufw", "ferme le port 3306 avec ufw"):  # a way in is left, or it is another door
+        assert not ask(q).data["careful"]

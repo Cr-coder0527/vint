@@ -211,8 +211,14 @@ def _no_port(f):
 
 
 def locks_out(p, ssh=0):
-    """Whether these rules cut the user's own way in: everything refused, and SSH not in the list."""
-    return p.refuse_rest and p.tool != "windows" and not any(r.allow and r.port == (p.ssh or ssh or 22) for r in p.rules)
+    """Whether these rules cut the user's own way in: everything refused and SSH not in the list, or SSH itself refused
+    to everyone."""
+    at = p.ssh or ssh or 22
+    return p.tool != "windows" and not any(r.allow and r.port == at for r in p.rules) and (p.refuse_rest or shuts_ssh(p, at))
+
+
+def shuts_ssh(p, at):
+    return any(not r.allow and not r.source and r.port == at for r in p.rules)
 
 
 def read(question, subject, lang="en"):
