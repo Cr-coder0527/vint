@@ -80,7 +80,7 @@ def answer_question(brain, tools, history, q, model="auto", level=None, online=F
     reason = relay.why(res, choice.profile, then, lang)
     if on_choice:
         ask["on_choice"] = lambda c: (c.why.insert(0, reason), on_choice(c))
-    ours = history[before:]
+    ours, left = history[before:], min(left or relay.LONGEST, relay.LONGEST)
     del history[before:]
     choice2, analysis2, res2 = answer_once(brain, tools, history, q, then.id, level or relay.level(choice), max_time=left, memory=memory, **ask)
     if reason not in choice2.why:

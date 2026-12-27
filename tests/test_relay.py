@@ -85,6 +85,7 @@ def test_not_without_the_model_nor_the_time_nor_when_turned_off(scripted, monkey
     assert ask(max_time=5)[1].relayed is None
     script.update(astral=result("ok", "mieux"))
     assert ask(max_time=60)[1].relayed and asked[-1][0] == "astral" and asked[-1][2] <= 60
+    assert ask()[1].relayed and asked[-1][2] == relay.LONGEST  # no limit given: it has one all the same
     monkeypatch.setenv("VINT_RELAY", "off")
     n = len(asked)
     assert ask()[1].relayed is None and len(asked) == n + 1

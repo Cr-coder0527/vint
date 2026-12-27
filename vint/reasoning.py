@@ -348,7 +348,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             if tries and deadline and time.time() + per_try > deadline:
                 skipped = len(schedule) - i
                 break
-            brain.deadline = deadline if (hard_deadline and deadline) else None
+            brain.deadline = deadline if deadline and (hard_deadline or other) else None  # an open model writes for minutes: its limit always holds
             if not other:
                 brain.temp = t
                 cli.BUDGET[prompt_level] = min(saved[prompt_level], spec.get("budget", saved[prompt_level]))

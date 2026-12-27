@@ -178,7 +178,10 @@ def without_non_ports(text):
 PORT_RE = re.compile(r"\b(\d{1,5})\s*/\s*(tcp|udp)\b|\bports?\s+(\d{1,5})\b|(?<!\w)(?<![^\W\d]-)(\d{2,5})\b", re.I)
 BANNER_RE = re.compile(r"SSH-\d\.\d-|\bServer:\s|HTTP/\d|\b220[ -]|\+OK\b|_\d+\.\d+", re.I)
 DEEP = r"pourquoi|explique|en detail|detaille|compare|difference|\bwhy\b|explain|in detail|compare|difference"
-VERIFY = r"verifie|verifier|sources?|contradictoir|confirme|\bverify|\bcheck the sources|cross-check|contradict"
+# the sources to compare, or a statement to check against them; not something of one's own ("vérifier mon certificat"),
+# nor the source of a packet ("adresse source")
+VERIFY = r"(?:\b(?:verifi\w*|confirm\w*|croise\w*|compar\w*|check|verify|cross-check)\b.{0,30}\b(?:sources?|affirmation|vrai|exacte?s?|claims?|true|facts?)\b|\b(?:plusieurs|differentes|autres|several|different|other|many) sources\b" \
+         r"|\bcontradict\w*|\bse contredi\w*|cross-check)"
 FRESH = r"actualite|derniere|dernier|recent|nouvelle?s? faille|mise a jour|cette annee|latest|recent|news|this year|" \
         r"\b20[2-3]\d\b"
 

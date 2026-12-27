@@ -72,6 +72,13 @@ def test_auto_model_and_level_are_independent():
     assert c.level == "high"
 
 
+@pytest.mark.parametrize("question, sources", [
+    ("comment je vérifie la date de mon certificat ?", False), ("comment vérifier que mon port 443 est ouvert ?", False), ("verify my ssl certificate expiry", False),
+    ("filtrer par adresse source avec ufw", False), ("vérifie dans plusieurs sources si telnet est chiffré", True), ("compare les sources sur WPA3", True), ("Vérifie cette affirmation : UDP garantit l'ordre", True)])
+def test_only_sources_to_compare_go_to_the_slowest_profile(question, sources):
+    assert (family.choose("auto", None, question, tools=FR)[0].profile.id == "zenith") is sources
+
+
 def test_time_budget_lowers_the_level():
     q = "Le port 6379 est grave ?"
     c, _ = family.choose("nova", "high", q, tools=FR, max_time=12, seconds_per_try=5.5)

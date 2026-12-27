@@ -162,7 +162,7 @@ number that was never given.
 In `auto` only. Vint's own model answers first; when its answer is not proven
 (`UNPROVEN`), the open model is installed and at least 12 seconds are left, the
 question goes to Astral, at a level that follows the one asked for. Its answer
-is then the one shown, unless it has none, or abstains when the first one had
+is then the one shown (`LONGEST`: 90 seconds at most for it), unless it has none, or abstains when the first one had
 extracts of the documents to quote (`better()`). The answer carries where it comes from (`relayed`), the page shows it, and
 `VINT_RELAY=off` turns it off. What the open model is writing is sent as it
 comes (`draft`) and shown as not checked yet; the checked answer replaces it.

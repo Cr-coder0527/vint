@@ -29,6 +29,9 @@ Vint is not released: these are the states of the code.
 - An acronym means what most articles say it means: SMB is Server Message
   Block, NAS a network storage; and SSID, CIDR, DSCP or VLSM, which have no
   article of their own, are read where they are spelled out.
+- The time limit of a profile holds for the whole answer, and Auto gives the
+  open model 90 seconds at most. "Vérifier mon certificat" no longer goes to
+  the slowest profile, which compares sources.
 - An answer the sources do not fully back says how many of its sentences they
   do back.
 

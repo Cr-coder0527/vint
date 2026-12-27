@@ -18,6 +18,7 @@ UNPROVEN = {"ok": ("rien ne le confirme", "nothing backs it"), "unconfirmed": ("
             "cannot_confirm": ("il n'a rien pu vérifier", "it could check nothing"), "no_answer": ("il n'a pas su répondre", "it had no answer"),
             "clarify": ("il n'a pas compris la question", "it did not understand the question")}
 LEAST = 12  # seconds left under which the open model has no time to answer
+LONGEST = 90  # seconds it is given: past them, what it wrote best is shown (a profile chosen by name keeps its own limit)
 LEVELS = {"minimal": "low", "low": "low", "medium": "medium", "high": "medium", "ultra": "high"}
 
 
