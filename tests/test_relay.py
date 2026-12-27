@@ -1,0 +1,143 @@
+"""The automatic choice hands a question over when Vint's own model proves nothing (vint/relay.py), the open model
+writes again only when something is held against it, and every number it cites leads to a source."""
+import types
+
+import pytest
+
+from vint import family, relay, run_family
+from vint.compose import Doc
+from vint.neural import decide
+from vint.reasoning import Result
+from vint.tools import Tools
+
+
+def result(status, text="t", problem=None, u=None):
+    return Result([{"text": text}], status, "pulse", "low", [], 0, 0, 0.1, 0, None, 0, [], "fr", u, None, **({"problem": problem} if problem else {}))
+
+
+NET = types.SimpleNamespace(main="dhcp", secondary=[], aspects=[])
+NOTHING = types.SimpleNamespace(main=None, secondary=[], aspects=[])
+
+
+@pytest.fixture
+def scripted(monkeypatch):
+    """answer_once() answers what the test says, by profile; the open model is said to be installed or not."""
+    monkeypatch.setenv("VINT_RELAY", "on")
+    asked, script = [], {}
+
+    def once(brain, tools, history, q, model="auto", level=None, **k):
+        pid = "pulse" if model in (None, "auto") else model
+        prof = family.get(pid)
+        asked.append((model, level, k.get("max_time")))
+        if k.get("on_choice"):
+            k["on_choice"](family.Choice(prof, level or prof.default_level, []))
+        res = script[pid]
+        history += [{"user": q}, {"assistant": res.segs}]
+        return family.Choice(prof, level or prof.default_level, []), None, res
+    monkeypatch.setattr(run_family, "answer_once", once)
+    monkeypatch.setattr(relay, "target", lambda: family.get("astral") if script.get("installed", True) else None)
+    return asked, script
+
+
+def ask(**k):
+    history = [{"user": "avant"}, {"assistant": [{"text": "oui"}]}]
+    choice, _, res = run_family.answer_question(None, Tools("fr"), history, "Comment fonctionne le DHCP ?", **k)
+    return choice, res, history
+
+
+@pytest.mark.parametrize("status", sorted(relay.UNPROVEN))
+def test_what_is_not_proven_is_handed_over_once(scripted, status):
+    asked, script = scripted
+    script.update(pulse=result(status, u=NET), astral=result("ok", "mieux"))
+    told = []
+    choice, res, history = ask(on_choice=lambda c: told.append((c.profile.id, list(c.why))))
+    assert [a[0] for a in asked] == ["auto", "astral"] and choice.profile.id == "astral" and res.segs[0]["text"] == "mieux"
+    assert res.relayed["from"] == "pulse" and res.relayed["status"] == status and res.relayed["kept"] == "astral"
+    assert [t[0] for t in told] == ["pulse", "astral"] and "relais" in told[1][1][0]
+    assert history[2:] == [{"user": "Comment fonctionne le DHCP ?"}, {"assistant": res.segs}]  # one turn, the one shown
+
+
+@pytest.mark.parametrize("status", ["verified", "calculated", "chat"])
+def test_what_is_proven_or_small_talk_stays(scripted, status):
+    asked, script = scripted
+    script.update(pulse=result(status, u=NET))
+    choice, res, _ = ask()
+    assert len(asked) == 1 and res.relayed is None
+
+
+def test_a_profile_chosen_by_name_is_never_replaced(scripted):
+    asked, script = scripted
+    script.update(pulse=result("ok", u=NET))
+    assert ask(model="pulse")[1].relayed is None and len(asked) == 1
+
+
+def test_a_question_an_engine_answered_stays(scripted):
+    asked, script = scripted
+    script.update(pulse=result("clarify", problem=types.SimpleNamespace(), u=NET))
+    assert ask()[1].relayed is None and len(asked) == 1
+
+
+def test_not_without_the_model_nor_the_time_nor_when_turned_off(scripted, monkeypatch):
+    asked, script = scripted
+    script.update(pulse=result("ok", u=NET), installed=False)
+    assert ask()[1].relayed is None
+    script.update(installed=True)
+    assert ask(max_time=5)[1].relayed is None
+    script.update(astral=result("ok", "mieux"))
+    assert ask(max_time=60)[1].relayed and asked[-1][0] == "astral" and asked[-1][2] <= 60
+    monkeypatch.setenv("VINT_RELAY", "off")
+    n = len(asked)
+    assert ask()[1].relayed is None and len(asked) == n + 1
+
+
+def test_an_answer_off_the_subject_is_declined_without_waking_a_model():
+    assert relay.off_topic(result("cannot_confirm", u=NOTHING), [])
+    assert not relay.off_topic(result("cannot_confirm", u=NET), []) and not relay.off_topic(result("cannot_confirm", u=NOTHING), [{"user": "x"}])
+
+
+def test_the_first_answer_comes_back_when_the_second_has_none(scripted):
+    asked, script = scripted
+    script.update(pulse=result("sourced", "extrait", u=NET), astral=result("no_answer", "rien"))
+    choice, res, history = ask()
+    assert choice.profile.id == "pulse" and res.segs[0]["text"] == "extrait" and res.relayed["kept"] == "pulse"
+    assert history[3]["assistant"][0]["text"] == "extrait" and len(history) == 4
+
+
+# ------------------------------------------------------------------ one draft is enough when nothing is held against it
+def test_a_second_draft_only_when_something_is_held_against_the_first():
+    whole = types.SimpleNamespace(numbers=[{"finish": "stop"}])
+    assert decide.enough(whole, [], False, "fr") and decide.enough(whole, [], False, "en")
+    assert not decide.enough(whole, ["contredit"], False, "fr") and not decide.enough(whole, [], True, "fr")
+    assert not decide.enough(types.SimpleNamespace(numbers=[{"finish": "length"}]), [], False, "fr")
+
+
+# ------------------------------------------------------------------ citations
+def doc(label, url, section="", kind="reference"):
+    return Doc(label, label, section, "text", url, kind, "fr", 1.0, True)
+
+
+DOCS = [(1, doc("Wikipédia (fr) — DHCP", "https://fr.wikipedia.org/wiki/DHCP"), ""), (2, doc("RFC 2131", "https://www.rfc-editor.org/rfc/rfc2131", "Protocol Summary"), ""),
+        (3, doc("Wikipédia (fr) — BOOTP", "https://fr.wikipedia.org/wiki/BOOTP"), "")]
+
+
+def test_each_number_leads_to_its_source_in_the_order_they_come():
+    out = decide.cited([{"text": "Un bail [2]. Une adresse [1], [2]. Fin [2, 1]."}], DOCS, "fr")
+    assert out[0]["text"] == "Un bail [1]. Une adresse [2][1]. Fin [1][2]."
+    assert out[1]["text"].split("\n") == ["Sources :", "[1] RFC 2131, Protocol Summary — https://www.rfc-editor.org/rfc/rfc2131", "[2] Wikipédia (fr) — DHCP — https://fr.wikipedia.org/wiki/DHCP"]
+
+
+def test_a_number_no_document_has_is_taken_out():
+    assert decide.cited([{"text": "Vrai [1]. Inventé [7]. Fin."}], DOCS, "fr")[0]["text"] == "Vrai [1]. Inventé. Fin."
+    assert decide.cited([{"text": "Sans document [1]."}], (), "fr") == [{"text": "Sans document."}]
+
+
+@pytest.mark.parametrize("text", ["Lance `echo ${a[1]}` puis lis.", "```bash\necho [1]\n```", "Le tableau t[1] et [un lien](https://x.org).", "[1](https://x.org)"])
+def test_brackets_that_are_no_citation_stay(text):
+    assert decide.cited([{"text": text}], DOCS, "fr") == [{"text": text}]
+
+
+def test_numbers_follow_the_sheet_of_the_official_sources():
+    listed = "Sources officielles consultées :\n[1] CERT-FR — aucun avis\n[2] CISA KEV — 1 faille"
+    docs = [(1, doc("Sources officielles", "", kind="official"), "")] + [(n + 1, d, t) for n, d, t in DOCS]
+    out = decide.cited([{"text": "Une faille [1]. Un bail [3]."}], docs, "fr", listed)
+    assert out[0]["text"] == "Une faille. Un bail [3]." and out[1]["text"].split("\n")[1].startswith("[3] RFC 2131")

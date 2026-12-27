@@ -21,6 +21,8 @@ With a model profile (Spark ... Zenith, or auto), the request carries
     {"t": "lookup", "state": "start" | "done", "kind": "nvd_cve", "what": "CVE-...", "found": true}
     {"t": "try_start", "n": 3, "of": 9}   (the tries are not streamed: the answer comes once, in done)
     {"t": "phase", "kind": "think" | "text" | "call" | "result", "call": "port 9200"}   what the try is doing
+    {"t": "draft", "text": "..."}         what an open model is writing, not checked yet; the next try starts it again
+    {"t": "state", "kind": "checking"}    what the program is doing (vint/watch.py), for the character
     {"t": "try", "n": 3, "of": 9}
     {"t": "done", "segs": [...], "family": {status, tries, agree, seconds, verification, lookups...}}
 
@@ -35,6 +37,7 @@ only, unless told otherwise.
 import json
 import os
 import queue
+import re
 import select
 import socket
 import threading
@@ -45,6 +48,7 @@ from vint import NAME, __version__, watch
 
 ATLAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "atlas.js")
 CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "character.js")
+CAT = re.compile(r"/(cat-(?:night-)?(?:tail|body|ear-l|ear-r|head|paw-l|paw-r)\.webp)")  # the character's pictures
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "web.html")
 
 
@@ -108,6 +112,11 @@ class PhasePrinter:
     def event(self, kind, call=None):
         """The same, from an open model (vint/neural/writer.py), whose tokens are not Vint's. None: still going."""
         self.emit(None if kind is None else {"t": "phase", "kind": kind, **({"call": call[:80]} if call else {})})
+
+    def draft(self, text):
+        """What an open model writes, while it writes it. Nothing has checked it yet: the page says so, and shows the
+        answer that comes with "done" in its place."""
+        self.emit({"t": "draft", "text": text})
 
     def __call__(self, out):
         sp, t = self.b.sp, out[-1]
@@ -274,7 +283,7 @@ class Worker(threading.Thread):
                  "issues": x.report.labels("hard", lang) + x.report.labels("soft", lang)} for i, x in enumerate(res.tries)]
         events.put({"t": "done", "segs": res.segs, "lang": self.tools.lang, "family": {
             "model": choice.profile.id, "title": choice.profile.title, "level": choice.level, "status": res.status,
-            "certainty": j["certainty"], "careful": j["careful"],
+            "certainty": j["certainty"], "careful": j["careful"], "relayed": j["relayed"],
             "checked": getattr(getattr(res, "problem", None), "checked", "") or "",
             "tries": len(res.tries), "agree": res.agree, "kept": res.kept + 1 if res.tries else 0,
             "skipped": res.skipped, "seconds": round(res.seconds, 1), "ms": round(res.seconds * 1000, 1), "backend": self.plan.backend,
@@ -293,6 +302,10 @@ def gone(sock):
         return bool(select.select([sock], [], [], 0)[0]) and sock.recv(1, socket.MSG_PEEK) == b""
     except (OSError, ValueError):
         return True
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # a page asks for its pictures at the same time: with the usual 5 some are refused
 
 
 def make_handler(worker):
@@ -322,6 +335,10 @@ def make_handler(worker):
             if self.path.split("?")[0] == "/character.js":
                 with open(CHARACTER, "rb") as f:
                     return self._send(200, f.read(), "text/javascript; charset=utf-8")
+            cat = CAT.fullmatch(self.path.split("?")[0])
+            if cat:
+                with open(os.path.join(os.path.dirname(CHARACTER), cat.group(1)), "rb") as f:
+                    return self._send(200, f.read(), "image/webp")
             if self.path == "/api/info":
                 worker.ready.wait()
                 return self._send(200, json.dumps(worker.info).encode(), "application/json")
@@ -442,7 +459,7 @@ def serve(weights, port=8766, host="127.0.0.1", backend="auto", temp=0.5, effort
           allow=None):
     worker = Worker(weights, backend, temp, allow)
     worker.start()
-    server = ThreadingHTTPServer((host, port), make_handler(worker))
+    server = Server((host, port), make_handler(worker))
     url = f"http://{host}:{port}/"
     print(f"{NAME} — {url}  (Ctrl-C to stop)", flush=True)
     if open_browser:

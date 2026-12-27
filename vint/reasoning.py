@@ -147,6 +147,7 @@ class Result:
     evidence: object = None  # vint.compose.Evidence
     composed: object = None  # vint.compose.Composition, when the answer is made of extracts
     early_stop: str = ""  # why tries stopped before the schedule's end
+    relayed: dict = None  # the automatic choice handed the question over: from, to, why (vint/relay.py)
     diagnostic: dict = field(default_factory=dict)
     problem: object = None  # vint.solve.Solution: the exercise read in the question, solved by calculation
     knowledge: str = ""  # with a problem that also asks for an explanation: the status of that part
@@ -394,7 +395,10 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             elif i == 0 and retry and (rep.hard or failed):  # low: one more try when the first fails its checks
                 schedule += retry
             i += 1
-            why = "" if other else stop_early(tries, u, ev, len(schedule) - i)
+            if other:  # written again only when something is held against it: a second draft of an answer nothing contradicts is no proof
+                why = opened.enough(tr, against, failed, lang) if i < len(schedule) else ""
+            else:
+                why = stop_early(tries, u, ev, len(schedule) - i)
             if why:
                 early = why
                 skipped = 0
@@ -406,7 +410,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         tools.allow = allow
     t = time.time()
     res = (opened.decide if other else _decide)(tries, history, question, profile, level, lang, spec, time.time() - t0, research, skipped,
-                                                understanding=u, evidence=ev)
+                                                understanding=u, evidence=ev, **({"documents": documents} if other else {}))
     timings["decide"] = time.time() - t
     timings["tries"] = sum(x.seconds for x in tries)
     res.early_stop = early

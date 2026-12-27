@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from vint import certainty, family, reasoning, resources, trace, watch
+from vint import certainty, family, reasoning, relay, resources, trace, watch
 from vint.chat_format import detect_lang
 from vint.neural import figures, network, registry, route
 
@@ -61,6 +61,36 @@ def described(brain, choice, q, tools, problem=None, printer=None, until=None, s
 
 def answer_question(brain, tools, history, q, model="auto", level=None, online=False, max_time=None, mode=None,
                     per_try=None, memory=None, on_step=None, on_choice=None, audience=None, shorten=None, **events):
+    """One question, handed over to the open model when "auto" chose Vint's own and nothing it wrote is proven
+    (vint/relay.py). Returns (choice, analysis, Result); a Result handed over says from what (`relayed`)."""
+    t0, before, said = time.perf_counter(), len(history), list(history)
+    ask = dict(online=online, mode=mode, per_try=per_try, on_step=on_step, on_choice=on_choice, audience=audience, shorten=shorten, **events)
+    choice, analysis, res = answer_once(brain, tools, history, q, model, level, max_time=max_time, memory=memory, **ask)
+    lang = res.lang or getattr(tools, "lang", "en") or "en"
+    left = None if max_time is None else max_time - (time.perf_counter() - t0)
+    if model not in (None, "auto") or mode is not None or not registry.of(choice.profile).own or not relay.due(res, said, left):
+        return choice, analysis, res
+    then = relay.target()
+    if then is None:
+        return choice, analysis, res
+    reason = relay.why(res, choice.profile, then, lang)
+    if on_choice:
+        ask["on_choice"] = lambda c: (c.why.insert(0, reason), on_choice(c))
+    ours = history[before:]
+    del history[before:]
+    choice2, analysis2, res2 = answer_once(brain, tools, history, q, then.id, level or relay.level(choice), max_time=left, memory=memory, **ask)
+    if reason not in choice2.why:
+        choice2.why.insert(0, reason)
+    kept = relay.better(res, res2)
+    if kept is res:
+        history[before:] = ours
+    kept.relayed = {"from": choice.profile.id, "to": then.id, "kept": (choice if kept is res else choice2).profile.id, "status": res.status, "then": res2.status, "why": reason}
+    kept.seconds = time.perf_counter() - t0
+    return (choice, analysis, res) if kept is res else (choice2, analysis2, res2)
+
+
+def answer_once(brain, tools, history, q, model="auto", level=None, online=False, max_time=None, mode=None,
+                per_try=None, memory=None, on_step=None, on_choice=None, audience=None, shorten=None, **events):
     """One question, the same way for the terminal, the JSON output, the web page and the benches:
     an exercise is computed first (vint/solve); only what asks for knowledge goes to the model, the
     documents and the online sources, never the exercise's own values. `memory`: the whole
@@ -138,7 +168,7 @@ def to_json(question, choice, analysis, res, plan, lang):
            "skipped_tries": res.skipped, "seconds": round(res.seconds, 2), "tokens": res.tokens,
            "backend": plan.backend, "quiet": plan.quiet, "why": choice.why, "engine": figures.figures(choice.profile, res),
            "verification": res.report.as_dict(lang), "notes": [], "sources": [],
-           "certainty": certainty_of(res, lang), "careful": careful_of(res)}
+           "certainty": certainty_of(res, lang), "careful": careful_of(res), "relayed": res.relayed}
     kept = res.tries[res.kept].segs if res.tries else []
     texts = []
     for s in kept:

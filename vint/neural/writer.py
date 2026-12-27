@@ -258,6 +258,7 @@ class OpenBrain:
         from vint.gate import Gate, why
         fr = tools.lang == "fr"
         event = getattr(printer, "event", None) or (lambda kind, call=None: None)
+        draft = getattr(printer, "draft", None) or (lambda text: None)
         asked = question
         if documents:
             asked = DOCS.format(question=question, passages="\n".join(f"[{n}] {d.label}{' — ' + d.section if d.section else ''}\n{t}" for n, d, t in documents))
@@ -279,7 +280,7 @@ class OpenBrain:
         self.logps, self.refused, self.numbers, self.cut = [], [], [], False
         asking, budget, last = True, think, False
         while True:
-            state = {"text": "", "kind": None}
+            state = {"text": "", "kind": None, "shown": 0}
 
             def on_text(t):
                 state["text"] += t
@@ -288,6 +289,11 @@ class OpenBrain:
                 if new:
                     state["kind"] = kind
                 event(kind if new and kind != "call" else None)  # None: nothing new, but the page may have gone
+                if kind == "text":  # what it writes, as it writes it: not checked yet
+                    said = state["text"].split("</think>")[-1].lstrip()
+                    if not said.startswith("<") and len(said) > state["shown"]:
+                        draft(said[state["shown"]:])
+                        state["shown"] = len(said)
 
             left = self.deadline - time.time() if self.deadline else None
             if left is not None and left <= 0:
