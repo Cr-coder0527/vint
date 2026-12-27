@@ -17,7 +17,8 @@ ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|vo
 WHAT = [
     ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
     ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
-    ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"),
+    ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"
+             r"|\b(?:chang\w+|deplac\w+|move|switch|mettre|mets|passer|basculer|bouger|migrer)\b[^.?!]{0,30}\b(?:du|de|from) (?:port )?\d{2,5} (?:au|a|vers|to|sur) (?:le )?(?:port )?\d{2,5}\b"),
     ("password", r"\b(?:met\w*|ajout\w+|defini\w+|chang\w+|activ\w+|cre\w+|configur\w+|protege\w* (?:par|avec)|set|add|enable|require|change|put)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?|authentifi\w+|authentication)\b"),
     ("bind", r"\b(?:ecout\w+|listen\w*|bind\w*|joignable|accessible|repond\w*|reachable)\b[^.?!]{0,40}\b(?:local\w*|localhost|127\.0\.0\.1|loopback|machine)\b|\b(?:bind|lier|limiter|limit|restreindre)\b[^.?!]{0,30}\b(?:localhost|127\.0\.0\.1|loopback)\b"),
 ]

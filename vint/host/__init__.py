@@ -15,7 +15,7 @@ The service of a short follow-up ("c'est risqué ?", "comment je le protège ?")
 import re
 
 from vint.family import fold
-from vint.host import ask, conf, knowable, look, subject, verdict, wall
+from vint.host import ask, conf, knowable, look, subject, unread, verdict, wall
 from vint.solve.base import Solution, Statement
 
 MAX = 600
@@ -62,6 +62,8 @@ def answer(question, history=(), lang="fr"):
         if r is not None:
             r.lang, r.reader, r.kind = lang, "host", "host"
             r.data = {"services": [s.id for s in subj.services], "place": subj.place, "inherited": subj.earlier, **r.data, "used": []}
+            if r.method in ("look", "verdict") and not r.data.get("firm") or r.method == "firewall request" and not re.search(ask.WALL, f) and not ask.tool(f)[1]:
+                r.data["unread"] = unread.unread(q)  # what an open model has to read for itself (vint/neural/route.py)
             return r
     return None
 
@@ -400,7 +402,7 @@ def _verdict(q, f, subj, history, fr):
         r.data = {"look": "listener"}
         return r
     r = _solution("judged", got, method="verdict")
-    r.data = {"verdict": True}
+    r.data = {"verdict": True, "firm": verdict.firm(subj)}
     return r
 
 

@@ -9,7 +9,7 @@ import os
 import re
 
 from vint import family
-from vint.neural import registry
+from vint.neural import registry, route
 from vint.neural.client import EngineError, client
 
 TARGET = "astral"
@@ -19,7 +19,7 @@ UNPROVEN = {"ok": ("rien ne le confirme", "nothing backs it"), "unconfirmed": ("
             "clarify": ("il n'a pas compris la question", "it did not understand the question")}
 LEAST = 12  # seconds left under which the open model has no time to answer
 LONGEST = 90  # seconds it is given: past them, what it wrote best is shown (a profile chosen by name keeps its own limit)
-LEVELS = {"minimal": "low", "low": "low", "medium": "medium", "high": "medium", "ultra": "high"}
+LEVELS = {"minimal": "medium", "low": "medium", "medium": "medium", "high": "medium", "ultra": "high"}  # it thinks first: without, it says "no", then shows how
 
 
 def on():
@@ -41,15 +41,24 @@ def target():
     return profile
 
 
-def off_topic(res, history):
-    """Declined, and no word of the question is about networks: the short refusal is the right answer."""
-    u = res.understanding
-    return res.status == "cannot_confirm" and not history and (u is None or not (u.main or u.secondary or u.aspects))
+def beside(res, question):
+    """Whether an answer is about something else than the question: a card on what one word names ("reverse proxy", a
+    proxy), proven, and to another question; a set phrase for a message that says more than hello."""
+    from vint.host.unread import unread
+    if res.problem is not None or res.status not in ("verified", "chat"):
+        return False
+    from vint.rag import fold
+    asked = re.sub(r"’", "'", fold(question))
+    return len(unread(question)) > 2 if res.status == "verified" else not WHO.search(asked) and bool(unread(question))
 
 
-def due(res, history, left=None):
-    """Whether an answer of Vint's own model is to be handed over."""
-    return (on() and res.problem is None and res.status in UNPROVEN and (left is None or left >= LEAST) and not off_topic(res, history))
+def due(res, left=None, question=""):
+    """Whether an answer of Vint's own model, or a lead of an exact engine, is to be handed over."""
+    if not on() or left is not None and left < LEAST:
+        return False
+    if res.problem is not None:  # a diagnosis with leads keeps its own questions; a rule that skipped words does not
+        return getattr(res.problem, "reader", "") == "host" and not route.stands(res.problem)
+    return res.status in UNPROVEN or beside(res, question)
 
 
 def level(choice):
@@ -58,7 +67,12 @@ def level(choice):
 
 def why(res, first, then, lang):
     fr = lang == "fr"
-    said = UNPROVEN[res.status][0 if fr else 1]
+    unread = ((res.problem.data or {}) if res.problem is not None else {}).get("unread")
+    if res.problem is not None:
+        words = ", ".join(f"« {w} »" if fr else f"“{w}”" for w in (unread or [])[:4])
+        said = (f"ses règles ne lisent pas {words}" if fr else f"its rules do not read {words}") if words else ("il n'a que des pistes" if fr else "it only has leads")
+    else:
+        said = UNPROVEN.get(res.status, ("il répond à côté", "it answers something else"))[0 if fr else 1]
     return (f"relais : {first.title} a répondu d'abord, mais {said} ; {then.title} reprend la question" if fr else
             f"hand-over: {first.title} answered first, but {said}; {then.title} takes the question")
 
@@ -71,14 +85,28 @@ def contradicted(res):
     return bool(t.report is not None and t.report.hard or t.check is not None and t.check.counts["contradicted"])
 
 
+PLAIN = re.compile(r"\W*(oui|yes|non|no)\b(?!\s*,)", re.I)
+
+
+def opposite(first, then):
+    """Whether the second answer says no where the dictionary's verdict is a plain yes, or the other way round: the model
+    may add to a verdict, never turn it over."""
+    if not (first.problem.data or {}).get("verdict"):
+        return False
+    a, b = PLAIN.match(first.problem.text), re.match(r"\W*(oui|yes|non|no)\b", " ".join(s["text"] for s in then.segs if "text" in s), re.I)
+    return bool(a and b) and (a.group(1).lower() in ("oui", "yes")) != (b.group(1).lower() in ("oui", "yes"))
+
+
 def better(first, then):
     """The answer to show. The open model's, unless it has none, or a source says the opposite of it, while the first
     one is made of passages from the documents."""
+    if first.problem is not None:  # an exact engine that read only a part of the question
+        return first if then.status in ("no_answer", "cannot_confirm") or contradicted(then) or opposite(first, then) else then
     return first if then.status == "no_answer" or first.status == "sourced" and (then.status == "cannot_confirm" or contradicted(then)) else then
 
 
 WHO = re.compile(r"\b(?:t'es (?:qui|quoi)|tu es (?:qui|quoi)|qui es[- ]tu|c'est qui vint|who are you|what are you|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do"
-                 r"|(?:quel|which|what) (?:modele|model|ia|ai|llm) (?:de langue |d'ia |language )?(?:tu|you|es|are|do|est|is|utilises?)|(?:tu es|t'es|es[- ]tu|are you) (?:base|based|chatgpt|gpt|claude|qwen|mistral|gemini|(?:un|une|a|an) (?:robot|bot|ia|ai|humain|human|modele|model)))\b")
+                 r"|(?:quel|which|what) (?:modele|model|ia|ai|llm) (?:de langue |d'ia |language )?(?:tu|you|es|are|do|est|is|utilises?)|(?:tu es|t'es|es[- ]tu|are you) (?:base|based|chatgpt|gpt|claude|qwen|mistral|gemini|(?:un|une|a|an) (?:robot|bot|ia|ai|humain|human|modele|model))|(?:is this|am i talking to|je parle a|c'est) (?:un |une |a |an )?(?:real |vrai |vraie )?(?:person|personne|human|humain|bot|robot|software|machine))\b")
 WHO_ELSE = {"fr": "Quand rien ne prouve ce que j'écris, je passe la main à un modèle ouvert installé sur cette machine, {title} ; la page le dit à chaque fois. Les calculs, les documents et les vérifications restent les miens.",
             "en": "When nothing proves what I write, I hand over to an open model installed on this machine, {title}; the page says so each time. The calculations, the documents and the checks stay mine."}
 

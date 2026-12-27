@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from vint.family import fold
+from vint.host import verdict
 
 HOST = re.compile(r"(?<![\w@.-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}))(?![\w-])|(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])", re.I)
 FILES = re.compile(r"\.(?:conf|cfg|ini|json|ya?ml|txt|log|py|sh|js|html?|service|d|cnf|key|pem|crt|xml|csv|exe)$", re.I)
@@ -39,7 +40,7 @@ def _listener(f, s, h, q):
         return None  # "quel service écoute habituellement sur le port 22 ?": a fact, not this machine
     p = s.port
     return View("listener", (f"Le programme qui tient le port {p}", f"The program that holds port {p}"),
-                {"linux": [f"sudo ss -ltnup 'sport = :{p}'"], "macos": [f"sudo lsof -nP -i :{p}"], "windows": [f"Get-Process -Id (Get-Net{'UDPEndpoint' if s.proto == 'udp' else 'TCPConnection'} -LocalPort {p}).OwningProcess"]},
+                {"linux": [f"sudo ss -ltnup 'sport = :{p}'"], "macos": [f"sudo lsof -nP -i :{p}"], "windows": [f"Get-Process -Id (Get-Net{'UDPEndpoint' if s.proto == 'udp' else 'TCPConnection -State Listen'} -LocalPort {p}).OwningProcess"]},
                 ("Rien d'affiché : aucun programme n'écoute sur ce port.", "Nothing printed: no program listens on this port."))
 
 
@@ -60,6 +61,8 @@ def _reachable(f, s, h, q):
         return None
     if re.search(r"\b(?:j'ai|mon serveur a|i have|my server has)\b", f):
         return None  # says that it is open
+    if verdict.turned(f):
+        return None  # "grafana est accessible de dehors, je peux garder ça ?": an opinion on what is known to be open
     udp = s.proto == "udp"
     return View("reachable", (f"Si le port {s.port} répond, vu d'une autre machine", f"Whether port {s.port} answers, seen from another machine"),
                 {"any": [f"tcpcat {h or 'SERVER'} -p {s.port}" + (" -sU" if udp else "")], "linux": [f"nc -{'u' if udp else ''}zv {h or 'SERVER'} {s.port}"], "macos": [f"nc -{'u' if udp else ''}zv {h or 'SERVER'} {s.port}"], "windows": [f"Test-NetConnection {h or 'SERVER'} -Port {s.port}"]},

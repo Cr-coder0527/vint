@@ -63,16 +63,15 @@ def answer_question(brain, tools, history, q, model="auto", level=None, online=F
                     per_try=None, memory=None, on_step=None, on_choice=None, audience=None, shorten=None, **events):
     """One question, handed over to the open model when "auto" chose Vint's own and nothing it wrote is proven
     (vint/relay.py). Returns (choice, analysis, Result); a Result handed over says from what (`relayed`)."""
-    t0, before, said = time.perf_counter(), len(history), list(history)
+    t0, before = time.perf_counter(), len(history)
     ask = dict(online=online, mode=mode, per_try=per_try, on_step=on_step, on_choice=on_choice, audience=audience, shorten=shorten, **events)
     choice, analysis, res = answer_once(brain, tools, history, q, model, level, max_time=max_time, memory=memory, **ask)
     lang = res.lang or getattr(tools, "lang", "en") or "en"
     left = None if max_time is None else max_time - (time.perf_counter() - t0)
-    if model in (None, "auto") and res.status == "chat":
-        also = relay.who_else(q, lang)
-        if also:
-            res.segs.append({"text": also})
-    if model not in (None, "auto") or mode is not None or not registry.of(choice.profile).own or not relay.due(res, said, left):
+    also = relay.who_else(q, lang) if model in (None, "auto") and res.problem is None else None
+    if also and res.status == "chat" and not relay.due(res, left, q):
+        res.segs.append({"text": also})
+    if model not in (None, "auto") or mode is not None or not registry.of(choice.profile).own or not relay.due(res, left, q):
         return choice, analysis, res
     then = relay.target()
     if then is None:
@@ -88,6 +87,8 @@ def answer_question(brain, tools, history, q, model="auto", level=None, online=F
     kept = relay.better(res, res2)
     if kept is res:
         history[before:] = ours
+    if also:
+        kept.segs.append({"text": also})
     kept.relayed = {"from": choice.profile.id, "to": then.id, "kept": (choice if kept is res else choice2).profile.id, "status": res.status, "then": res2.status, "why": reason}
     kept.seconds = time.perf_counter() - t0
     return (choice, analysis, res) if kept is res else (choice2, analysis2, res2)

@@ -48,6 +48,9 @@ BROKEN = r"\b(?:lent\w*|slow\w*|coupures?|se coupe\w*|drops? out|ne marche (?:pa
 LOGIN = r"\broot\b|\bmots? de passe\b|\bpasswords?\b|\bmdp\b|\bcles?\b|\bkeys?\b|\bauthenti\w+\b|\blogins?\b"
 ROUTER = r"\bbox\b|\bredirections?\b|\bredirig\w+\b|\bport forward\w*|\bforward\w*\b|\bnat\b|\bupnp\b|\blivebox\b|\bfreebox\b"
 WALL = r"\bpare-?feu\b|\bfirewall\b|\bregles? (?:de )?(?:pare-?feu|reseau|filtrage)\b|\bfirewall rules?\b"
+# how things are, said before the request: "ufw est actif avec refus entrant par défaut"
+IN_PLACE = (r"\b(?:est|is|already|deja) (?:deja |bien |already )?(?:actif|active|activee?|enabled|en place|running|on)\b(?:[ ,]+(?:et|and|avec|with|en|in)? ?(?:un |une |le |la |a |the |its )?"
+            r"(?:refus|blocage|politique|policy|default|deny|drop|reject)\b(?: (?:en |in |de |of |the |tout |all )?(?:entree|entrante?s?|incoming|inbound|refus|deny|drop|reject|policy|traffic|trafic))*(?: (?:par defaut|by default))?)?")
 HOWTO = r"\b(?:comment|commandes?|regles?|how (?:do|to|can|would)|commands?|rules?|donne\w*|give me|montre\w*|show me|ecris|write|configur\w*|je (?:veux|voudrais|souhaite|dois|cherche)|i (?:want|need|would like|have to)|i'd like|peux-tu|tu peux|peut-on|can you|aide\w*|help)\b"
 
 # what a request may hold beside its verbs, services, ports and addresses, and that changes nothing to it
@@ -221,7 +224,7 @@ def read(question, subject, lang="en"):
     if re.search(LOOKS, f) or re.search(OPINION, f) or re.search(LOGIN, f) or not named and (re.search(BROKEN, f) or re.search(ROUTER, f)):
         return None
     clauses, unknown = [], []
-    for c in _clauses(f):
+    for c in _clauses(re.sub(IN_PLACE, " , ", f)):
         apart = _by_source(c)
         clauses += apart or [c]
         unknown += [] if apart else [c.text]
@@ -335,7 +338,8 @@ def read(question, subject, lang="en"):
         return None
     unknown = list(dict.fromkeys(w for w in unknown if w))
     if unknown:  # "ouvrir un fichier de 80 Mo" is no firewall request
-        return Unclear(unknown, False, t) if named or all_but or sub.ports(f) or sub.services(f) else None
+        about = sub.services(f) and len(unknown) < 4  # "let the role reports read one table of postgres": a service, and nothing of a firewall
+        return Unclear(unknown, False, t) if named or all_but or sub.ports(f) or about else None
     if not p.rules:
         return None
     p.untouched = [s for s in p.untouched if s.port not in {r.port for r in p.rules}]

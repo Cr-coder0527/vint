@@ -91,9 +91,40 @@ def test_not_without_the_model_nor_the_time_nor_when_turned_off(scripted, monkey
     assert ask()[1].relayed is None and len(asked) == n + 1
 
 
-def test_an_answer_off_the_subject_is_declined_without_waking_a_model():
-    assert relay.off_topic(result("cannot_confirm", u=NOTHING), [])
-    assert not relay.off_topic(result("cannot_confirm", u=NET), []) and not relay.off_topic(result("cannot_confirm", u=NOTHING), [{"user": "x"}])
+def test_what_vint_s_own_model_declines_goes_to_the_open_one(scripted):
+    asked, script = scripted  # "la fibre est coupée dans ma rue": no word of it is a protocol, and there is something to say
+    script.update(pulse=result("cannot_confirm", u=NOTHING), astral=result("ok", "je ne le vois pas"))
+    assert ask()[1].relayed["status"] == "cannot_confirm" and asked[-1][0] == "astral"
+
+
+def lead(**data):
+    return types.SimpleNamespace(reader="host", data=data, text="**Oui**", diagnosis=None)
+
+
+def test_a_rule_that_skipped_words_hands_over_and_says_which(scripted):
+    asked, script = scripted
+    script.update(pulse=result("judged", problem=lead(unread=["zone", "recursion"]), u=NET), astral=result("ok", "mieux"))
+    choice, res, _ = ask()
+    assert res.relayed["kept"] == "astral" and "« zone », « recursion »" in res.relayed["why"]
+    script.update(astral=result("no_answer", ""))
+    assert ask()[1].relayed["kept"] == "pulse"  # nothing better: what the rule found
+    script.update(pulse=result("judged", problem=lead(unread=[]), u=NET))
+    assert ask()[1].relayed is None  # every word was read
+
+
+@pytest.mark.parametrize("verdict, answer, kept", [
+    ("**Oui** : SMTP est fait pour ça.", "Non, ce n'est pas recommandé.", "pulse"), ("**Oui** : SMTP est fait pour ça.", "Oui, et refuse le relais.", "astral"),
+    ("**Yes, provided you limit who can reach it**: DNS…", "No, not to everyone.", "astral"), ("**No**: RDP must not…", "Yes, it is fine.", "pulse"), ("**Oui** : SMTP est fait pour ça.", "Le port 25 reçoit le courrier.", "astral")])
+def test_the_model_adds_to_a_verdict_and_never_turns_it_over(scripted, verdict, answer, kept):
+    asked, script = scripted
+    script.update(pulse=result("judged", verdict, problem=types.SimpleNamespace(reader="host", data={"unread": ["relayer"], "verdict": True}, text=verdict, diagnosis=None), u=NET), astral=result("ok", answer))
+    assert ask()[1].relayed["kept"] == kept
+
+
+def test_a_proven_answer_to_another_question_is_handed_over(scripted):
+    assert relay.due(result("verified", u=NET), None, "on a 3 applis web au boulot et un seul reverse proxy devant, il sait comment a laquelle passer la requete ?")
+    assert not relay.due(result("verified", u=NET), None, "à quoi sert le port 8006 ?")
+    assert relay.due(result("chat", u=NET), None, "salut vint t'es réveillé ?") and not relay.due(result("chat", u=NET), None, "merci beaucoup !")
 
 
 def test_the_first_answer_comes_back_when_the_second_has_none(scripted):
@@ -174,7 +205,7 @@ def test_the_research_counts_in_the_time_of_the_answer(monkeypatch):
 
 
 @pytest.mark.parametrize("question, says", [("t'es qui ?", True), ("T’es quoi en fait ?", True), ("quel modèle tu utilises ?", True), ("tu es basé sur chatgpt ?", True), ("What model are you?", True),
-                                            ("es-tu un robot ?", True), ("merci beaucoup !", False), ("quel modèle OSI tu connais ?", False)])
+                                            ("es-tu un robot ?", True), ("merci beaucoup !", False), ("salut vint !", False)])
 def test_asked_who_it_is_vint_says_that_another_model_writes_some_answers(scripted, question, says):
     asked, script = scripted
     script["pulse"] = result("chat", "Je suis Vint.")

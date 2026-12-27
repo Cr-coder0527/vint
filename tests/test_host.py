@@ -452,3 +452,46 @@ def test_keys_that_are_gone_protect_nothing():
 def test_each_thing_keeps_its_own_value(told, q, said):
     t = ask(told, q).text
     assert t.startswith(f"**{said}**") if said else "7.2" not in t, t[:160]
+
+
+# ------------------------------------------------------------------ what the readers did not read
+@pytest.mark.parametrize("q, words", [
+    ("quel programme écoute sur le port 3000 ?", []), ("mon serveur a le port 5900 ouvert sur internet, c'est grave ?", []), ("quelle version de nginx tourne sur mon serveur ?", []),
+    ("comment je lis les logs du boot d'avant ?", ["lis", "boot"]), ("je peux voir qui a une session smb ouverte ?", ["session"]), ("can i leave redis open to the internet?", []),
+])
+def test_the_words_no_reader_knows_are_named(q, words):
+    from vint.host.unread import unread
+    assert unread(q) == words
+
+
+def test_an_answer_that_skipped_words_is_only_a_lead():
+    from vint.neural import route
+    r = ask("sous debian comment je lis les logs du boot d'avant ?")
+    assert r.data["unread"] and not route.stands(r)
+    assert route.stands(ask("quel programme écoute sur le port 3000 ?")) and route.stands(ask("j'ai le vnc ouvert au monde entier pour dépanner ma mère, ça passe ?"))  # a plain no stays
+
+
+@pytest.mark.parametrize("q, first", [
+    ("le bureau à distance est ouvert au monde entier, ça passe ?", "**Non**"), ("on peut ouvrir minecraft à tous ?", "**Oui**"), ("is it fine to allow redis from anywhere?", "**No**"),
+    ("grafana est accessible de dehors en anonyme, je peux garder ça ?", "**Non**"), ("un ftp ouvert sur internet sans tls, je peux ?", "**Non**"), ("un ftp ouvert sur internet, je peux ?", "**Oui, à condition"),
+])
+def test_where_it_is_open_and_how_badly_make_the_verdict(q, first):
+    assert ask(q, lang="en" if q.startswith("is ") else "fr").text.startswith(first)
+
+
+@pytest.mark.parametrize("q", ["je peux voir qui est branché sur le nas ?", "ça va disparaître de l'imap aussi ?", "let the role reports read one table of my postgres database"])
+def test_what_is_no_question_of_exposure_gets_no_verdict(q):
+    r = ask(q)
+    assert r is None or r.method not in ("verdict", "firewall request")
+
+
+def test_what_is_in_place_is_not_what_is_asked():
+    r = ask("ufw est actif avec refus entrant par défaut, je veux autoriser le tcp 8127 juste depuis 192.168.50.0/24")
+    assert "sudo ufw allow from 192.168.50.0/24 to any port 8127 proto tcp" in r.text and "default deny" not in r.data.get("commands", "")
+    assert ask("ufw is enabled with default deny incoming, allow 443", lang="en").text.count("sudo ufw allow 443/tcp") == 1
+
+
+@pytest.mark.parametrize("q", ["je suis connecté à distance sur mon debian, je veux passer ssh du 22 au 2228 sans me retrouver dehors", "i want to move ssh from 22 to 2228 on my server"])
+def test_ssh_moved_to_another_port_keeps_the_old_way_in_until_the_new_one_works(q):
+    r = ask(q, lang="en" if q.startswith("i ") else "fr")
+    assert r.data["target"] == 2228 and r.text.index("ufw allow 2228") < r.text.index("systemctl restart") < r.text.index("ssh -p 2228")

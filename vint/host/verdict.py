@@ -9,7 +9,7 @@ import re
 
 from vint.family import fold
 
-FINE = (r"\b(?:ca|c'|cela|ce) ?(?:passe|suffit|va|le fait)\b|\bc'est (?:ok|bon|sur|safe|acceptable|normal|suffisant|securise|bien)\b|\best[- ]ce (?:que c'est )?(?:ok|sur|normal|acceptable|raisonnable|suffisant|securise|safe|bien)\b|\b(?:puis-je|je peux|on peut|peut-on|j'ai le droit de)\b"
+FINE = (r"\b(?:ca|c'|cela|ce) ?(?:passe|suffit|va(?! (?:se |s'|le |la |les |en |tout |me |lui )?\w+(?:er|ir|re|oir)\b)|le fait)\b|\bc'est (?:ok|bon|sur|safe|acceptable|normal|suffisant|securise|bien)\b|\best[- ]ce (?:que c'est )?(?:ok|sur|normal|acceptable|raisonnable|suffisant|securise|safe|bien)\b|\b(?:puis-je|je peux|on peut|peut-on|j'ai le droit de)\b"
         r"|\bsans (?:danger|risque|probleme|crainte)\b|\bpas (?:grave|dangereux|risque|de danger|de risque)\b|\bis (?:it|this|that) (?:\w+ )?(?:safe|ok|okay|fine|secure|alright|all right|normal|enough|acceptable|reasonable|good)\b|\bcan i (?:safely )?(?:leave|expose|open|keep|put|run|just)\b"
         r"|\b(?:safe|ok|okay|fine|alright) (?:to|if|like that)\b|\benough\b|\bsuffi\w+\b|\bnot (?:dangerous|bad|a problem|risky)\b|\b(?:ok|normal|safe) ?\?|\b(?:laisser|exposer|garder) [^.?!]{0,40}\bok\b")
 BAD = (r"\bgraves?\b|\bdangere\w+|\brisque\w*\b|\binquiet\w*|\b(?:un|le|pose|poser|aucun|de) (?:probleme|souci)\b|\bfaut-il (?:le |la |l'|les )?(?:fermer|bloquer|couper|cacher|proteger)\b|\b(?:dois-je|je dois|faut que je|il faut)\b[^.?!]{0,20}\b(?:fermer|bloquer|couper|cacher|proteger|m'inquieter)\b"
@@ -23,9 +23,12 @@ PLACE = {"internet": ("depuis Internet", "from the internet"), "lan": ("sur un r
 
 ALLOWED = r"\b(?:can|may|could) (?:i|we)\b|\bpuis-je\b|\bpeut-on\b|\b(?:est-ce que )?(?:je peux|on peut)\b|\bsafe to\b|\bok to\b"
 
+TO_SEE = f"(?:{ALLOWED})" + r"(?=[^.?!,;]{0,14}\b(?:savoir|know|voir|see|verifier|check|tester|test|trouver|find|lister|list|consulter|regarder|look)\b)"  # "je peux voir qui est connecté ?" asks how
+
 
 def turned(f):
     """"fine", "bad" or "": which way the question is turned."""
+    f = re.sub(TO_SEE, " ", f)
     if (m := re.search(ALLOWED, f)) and not re.search(r"\b(?:worry|m'inquieter|fermer|close|block|bloquer|savoir|know|voir|see)\b", f[m.end():]):
         return "fine"  # "can I risk leaving it open?": what is asked is a permission, whatever words follow
     good = [m.start() for m in re.finditer(FINE, f)]
@@ -45,8 +48,11 @@ def _places(subject):
     return [(s, subject.place_of(s)) for s in subject.services if s.entry is not None][:3]
 
 
-def of(entry, place, guards):
-    """The state of one service in one place: "no" (must not stay), "limit" (bearable, better narrowed), "yes"."""
+def of(entry, place, guards, weak=False):
+    """The state of one service in one place: "no" (must not stay), "limit" (bearable, better narrowed), "yes". `weak`:
+    said to be open without a password, with one others know, or in the clear: what is bearable no longer is."""
+    if weak and place == "internet" and entry["Exposure"] != "public" and "source" not in guards:
+        return "no"
     exposure, risk = entry["Exposure"], entry["Risk"]
     if keyed(entry, guards):
         return "yes"
@@ -73,11 +79,13 @@ OPENING = {  # (state, the way the question is turned): the first words
 }
 
 
-def _state(state, name, place, entry, guards, fr):
+def _state(state, name, place, entry, guards, fr, weak=False):
     k = 0 if fr else 1
     where, risk = PLACE[place][k], RISK[entry["Risk"]][k]
     if state == "no" and place == "internet":
-        kept = ("Un mot de passe fort aide, mais ne suffit pas : " if fr else "A strong password helps, but is not enough: ") if "password" in guards else ""
+        if weak and entry["Exposure"] != "private":
+            return f"{name} ne doit pas rester joignable depuis Internet dans ces conditions (risque {risk})." if fr else f"{name} must not stay reachable from the internet as it is ({risk} risk)."
+        kept = ("Un mot de passe fort aide, mais ne suffit pas : " if fr else "A strong password helps, but is not enough: ") if "password" in guards and not weak else ""
         return kept + (f"{name} ne doit pas être joignable depuis Internet (risque {risk})." if fr else f"{name} must not be reachable from the internet ({risk} risk).")
     if state == "no":
         return f"même sur un réseau local, chaque appareil qui atteint {name} en prend le contrôle (risque {risk})." if fr else f"even on a local network, every device that reaches {name} takes control of it ({risk} risk)."
@@ -96,6 +104,13 @@ def _state(state, name, place, entry, guards, fr):
     return f"{name} est acceptable {where}." if fr else f"{name} is acceptable {where}."
 
 
+def firm(subject):
+    """Whether the verdict is a plain no: every service named must not stay where the user says it is. What else the
+    message tells does not change it."""
+    known = _places(subject)
+    return bool(known) and all(place and of(s.entry, place, subject.guards, subject.weak) == "no" for s, place in known)
+
+
 def lines(subject, question, lang):
     """[(text, origin, basis)] of the verdict on each service named, or None when the dictionary knows none."""
     fr, k = lang == "fr", 0 if lang == "fr" else 1
@@ -111,11 +126,11 @@ def lines(subject, question, lang):
             name += f" (port {s.port})"
         head = f"**{name}** — " if several else ""
         if place:
-            st = of(e, place, subject.guards)
+            st = of(e, place, subject.guards, subject.weak)
             said = f"{head}**{OPENING[(st, way)][k]}** : " if fr else f"{head}**{OPENING[(st, way)][k]}**: "
-            out.append((said + _state(st, name, place, e, subject.guards, fr), "INFERRED", e["ID"]))
+            out.append((said + _state(st, name, place, e, subject.guards, fr, subject.weak), "INFERRED", e["ID"]))
         else:  # nobody said from where: the answer depends on it, so both are given
-            net, lan = of(e, "internet", subject.guards), of(e, "lan", subject.guards)
+            net, lan = of(e, "internet", subject.guards, subject.weak), of(e, "lan", subject.guards)
             said = "**Ça dépend d'où il est joignable.**" if fr else "**It depends on where it can be reached from.**"
             net_fr = {"no": "à fermer", "limit": "à limiter à des adresses connues", "yes": "normal"}[net]
             net_en = {"no": "close it", "limit": "limit it to known addresses", "yes": "normal"}[net]
@@ -127,7 +142,7 @@ def lines(subject, question, lang):
         if "key" in subject.lost and e.get("Protocol") == "ssh":
             out.append((("Sans les clés, il ne reste que le mot de passe, la protection la plus faible des deux. Pour voir ce que le serveur accepte : `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`." if fr else
                          "Without the keys, only the password is left, the weaker of the two. To see what the server accepts: `sudo sshd -T | grep -E 'pubkeyauthentication|passwordauthentication'`."), "INFERRED", e["ID"]))
-        worst = of(e, place or "internet", subject.guards)
+        worst = of(e, place or "internet", subject.guards, subject.weak)
         if worst != "yes":
             out.append(((("Pourquoi : " if fr else "Why: ") + e["Why"]["FR" if fr else "EN"]), "RETRIEVED_FACT", e["ID"]))
             hint = (e.get("Hint") or {}).get("FR" if fr else "EN")

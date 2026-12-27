@@ -126,6 +126,7 @@ class Try:
     check: object = None  # vint.claims.Check: its claims against the passages, coverage, terms, how it reads
     refused: list = field(default_factory=list)  # tool calls turned down (vint/gate.py), with the reason
     numbers: list = field(default_factory=list)  # an open model's generations: tokens, speed, memory (vint/neural/worker.py)
+    broken: list = field(default_factory=list)  # conditions of the user its commands do not meet (vint/neural/conditions.py)
 
 
 @dataclass
@@ -334,7 +335,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         if not prefill and mode is None:
             prefill = lookups(question, tools, history)
     from vint import cli
-    from vint.neural import decide as opened
+    from vint.neural import conditions, decide as opened
     tries, temp, skipped, early, review = [], brain.temp, 0, "", None
     saved = dict(cli.BUDGET)
     allow = tools.allow
@@ -389,6 +390,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             if on_try:
                 on_try(len(tries), len(schedule))
             if other:
+                tr.broken = conditions.broken(question, history, opened.words(tr), lang)
                 against = opened.issues(tr, lang) + opened.doubts(tr, lang)
                 if retry and (against or failed):  # told what is wrong, it writes again
                     schedule, retry = schedule[:i + 1] + retry + schedule[i + 1:], []

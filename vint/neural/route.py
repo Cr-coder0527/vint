@@ -2,14 +2,17 @@
 
 A calculation is: its figures are never handed to a model to redo. The troubleshooting (vint/diag) is when it computed
 a cause, or saw the fault fixed; when all it has is leads found from the words of the message, the model reads the
-message itself, with what was computed on the way."""
+message itself, with what was computed on the way. The readers of the user's own machine (vint/host) answer to the words
+they know: with words left that none of them read, what they found is a lead too."""
 import re
 
 
 def stands(problem):
-    if problem is None or not getattr(problem, "diagnosis", None):
+    if problem is None:
         return True
-    data = problem.data or {}
+    data = problem.data if isinstance(getattr(problem, "data", None), dict) else {}
+    if not getattr(problem, "diagnosis", None):
+        return not data.get("unread")
     state = data.get("state")
     return state in ("fix", "confirmed", "resolved", "verifying") or state == "probable" and bool(data.get("problems"))
 
@@ -50,4 +53,6 @@ def facts(problem):
     """What the engine computed, without its leads: exact, for the model to use."""
     if problem is None:
         return ""
+    if getattr(problem, "reader", "") == "host":  # a verdict on the service named, for the model to weigh with the rest
+        return problem.text if (problem.data or {}).get("verdict") and not problem.data.get("inherited") else ""
     return "\n".join(s.text for s in problem.statements if s.origin in ("CALCULATED", "SIMULATION") and s.text and not s.text.rstrip().rstrip("*").rstrip().endswith((":", ",")))

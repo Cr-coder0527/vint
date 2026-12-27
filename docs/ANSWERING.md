@@ -167,6 +167,22 @@ extracts of the documents to quote (`better()`). The answer carries where it com
 `VINT_RELAY=off` turns it off. What the open model is writing is sent as it
 comes (`draft`) and shown as not checked yet; the checked answer replaces it.
 
+Two more answers are handed over because they may be exact and beside the question:
+
+- **words nobody read** (`vint/host/unread.py`): the readers of the user's own
+  machine know a closed set of words. A command to look something up, or a
+  verdict that is not a plain no, stands only when every word of the question
+  is known to them; else the verdict goes to the open model as a lead, and
+  `opposite()` keeps it when the model says the contrary.
+- **a card about one word**: a `verified` answer to a question with three such
+  words or more ("reverse proxy" answered with the card of a proxy).
+
+**Conditions** (`vint/neural/conditions.py`): the commands of a draft are read
+against what the user asked for. "Only on this machine" and `-p 3000:8080`, a
+web server without `--bind`, or the two ports of a mapping the wrong way round
+send the draft back once, with the reason; if it still does not hold, the
+answer is shown with that warning.
+
 ## 4 bis. Asking back and wrong premises
 
 - **`clarify`** (`vint/ambiguity.py`): an acronym asked alone that has two

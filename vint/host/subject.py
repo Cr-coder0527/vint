@@ -15,7 +15,7 @@ PLACES = [  # the first that matches wins: a tunnel or a loopback is said of a s
     ("vpn", r"\b(?:derriere|via|par|a travers|dans|sur|through|behind|over|inside) (?:un |une |le |mon |notre |a |an |the |my |our )?(?:vpn|wireguard|openvpn|tailscale|zerotier|tunnel)\b|\btunnel ssh\b|\bssh tunnel\b"),
     ("local", r"\b127\.0\.0\.1\b|\blocalhost\b|\bloopback\b|\ben local (?:seulement|uniquement)\b|\bseulement en local\b|\blocal only\b|\bsur ma (?:propre )?machine uniquement\b"),
     ("internet", r"\binternet\b|\bdepuis l'exterieur\b|\bde l'exterieur\b|\bsur le net\b|\ben ligne\b|\ba tout le monde\b|\btout le monde\b|\bau public\b|\bpublique?ment\b|\bip publique\b|\bvps\b|\bserveur dedie\b"
-                 r"|\bcloud\b|\bfrom (?:the )?outside\b|\bto the world\b|\bworld\b|\bpublicly\b|\bpublic ip\b|\banyone\b|\beveryone\b|\b0\.0\.0\.0\b|\bdehors\b"),
+                 r"|\bcloud\b|\ba tous\b(?! (?:les|mes|nos|ces)\b)|\bmonde entier\b|\bn'importe (?:qui|ou)\b|\bfrom any ?where\b|\bfrom (?:the )?outside\b|\bto the world\b|\bworld\b|\bpublicly\b|\bpublic ip\b|\banyone\b|\beveryone\b|\b0\.0\.0\.0\b|\bdehors\b"),
     ("lan", r"\blan\b|\breseau (?:local|interne|prive|de la maison|de l'entreprise|d'entreprise|du bureau)\b|\ben interne\b|\bchez moi\b|\ba la maison\b|\bau bureau\b|\bma maison\b|\blocal network\b|\bhome network\b|\bprivate network\b"
             r"|\binternal(?:ly)?\b|\boffice network\b|\bat home\b|\bat the office\b|\bmon wifi\b|\bmy wi-?fi\b|\ben local\b"),
 ]
@@ -30,6 +30,10 @@ GUARDS = {  # what the user says already protects the service
     "source": r"\b(?:limite|limitee|restreint|restreinte|filtre|filtree|reserve|reservee|autorise|autorisee|accessible) (?:seulement |uniquement )?(?:a|aux|par|depuis|pour) (?:mon |mes |une |des |certaines |quelques |l'|la |les )?(?:ip|adresses?)\b"
               r"|\bwhitelist\w*|\bliste blanche\b|\ballow ?list\w*|\b(?:restricted|limited|filtered) (?:to|by) (?:my |a few |some |known |trusted )?(?:ips?|address\w*)\b",
 }
+# what makes it worse than its card says: nothing to prove who one is, a password others know, nothing encrypted
+WEAK = (r"\b(?:sans|aucune?|pas de|no|without|with no|without any) (?:\w+ )?(?:mots? de passe|mdp|passwords?|authentification|authentication|login|identifiants?|tls|ssl|chiffrement|encryption)\b|\banonym\w+\b"
+        r"|\b(?:mots? de passe|mdp|passwords?|identifiants?|login|credentials)\b[^.?!,;]{0,25}\b(?:partage\w*|shared|faibles?|weak|par defaut|default|habituels?|usual|reutilis\w+|reused|connu\w*)\b"
+        r"|\b(?:default|shared|weak|usual|reused|old|vieux|vieil|ancien) (?:\w+ )?(?:mots? de passe|mdp|passwords?|credentials|login)\b|\blets? (?:anyone|everyone|anybody)\b|\blaisse (?:n'importe qui|tout le monde)\b")
 # words of the dictionary's names that name something else in a sentence
 NOT_NAMES = {"web", "server", "serveur", "api", "game", "source", "mail", "http server", "secure", "files", "remote", "consul", "vault", "nomad", "rust", "spegel", "agent", "proxy", "socks", "monitoring", "service", "database", "base de donnees",
              "tcp", "udp", "tls", "ssl", "domain", "www", "submission", "submissions", "ordonnanceur", "oracle",
@@ -85,6 +89,7 @@ class Subject:
     system: str = ""
     earlier: bool = False  # the services come from an earlier message
     places: dict = field(default_factory=dict)  # position of a service: its own place, when the message says several
+    weak: bool = False  # open without a password, with one that others know, or in the clear
     lost: set = field(default_factory=set)  # what protected it and no longer does: "n'accepte plus les connexions par clé"
 
     def place_of(self, service):
@@ -266,7 +271,7 @@ def read(question, history=(), inherit=True):
     """The Subject of a message; what it leaves out is taken from the user's last messages, the latest first: "it is
     open to the internet now" takes the place of an earlier "behind a VPN"."""
     f = fold(question)
-    s = Subject(services(question), place(f), guards(f), system(f), lost=lost(f))
+    s = Subject(services(question), place(f), guards(f), system(f), weak=bool(re.search(WEAK, f)), lost=lost(f))
     s.places = places(question, s.services, s.place)
     if not inherit or not history:
         return s
@@ -283,6 +288,7 @@ def read(question, history=(), inherit=True):
             continue
         s.place = s.place or place(ft)
         s.guards |= guards(ft)
+        s.weak = s.weak or bool(re.search(WEAK, ft))
         if before:
             s.services, s.earlier = before, True
             s.places = places(told, before, s.place)

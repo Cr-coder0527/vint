@@ -48,6 +48,7 @@ def issues(t, lang):
     names = t.report.labels("hard", lang)
     out = [("contredit ou introuvable : " if fr else "contradicted or not found: ") + names[i] for i, x in enumerate(t.report.hard) if not known_port(x)]
     out += [("contredit par un document ou une fiche : " if fr else "contradicted by a document or a card: ") + str(x)[:300] for x in contradicted(t)]
+    out += getattr(t, "broken", None) or []
     return out[:6]
 
 

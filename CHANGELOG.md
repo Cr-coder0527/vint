@@ -11,6 +11,14 @@ Vint is not released: these are the states of the code.
   they are shown, and a request that would close your own SSH says so first.
 - What it cannot see from where it is (who is connected, what is running) it
   says it cannot see, with the command that shows it.
+- Its rules answer only what they read whole. "Les logs du boot d'avant" is no
+  longer taken for failed logins, nor a PostgreSQL role for a firewall: with
+  words left that no rule knows, the open model reads the question.
+- "Open to all", "from anywhere", without TLS, anonymous or with a shared
+  password now count in a verdict. The open model may add to a verdict, never
+  turn it over.
+- "Passer SSH du 22 au 2228" gives the steps that keep the old way in until the
+  new one works.
 
 **It says what is proven**
 - "Verified" now means that a source says the sentence, not that a tool ran.
@@ -29,6 +37,12 @@ Vint is not released: these are the states of the code.
 - An acronym means what most articles say it means: SMB is Server Message
   Block, NAS a network storage; and SSID, CIDR, DSCP or VLSM, which have no
   article of their own, are read where they are spelled out.
+- The open model thinks before it writes, in Auto too: without, it said "no"
+  and then showed how. An answer takes about twenty seconds instead of ten.
+- The commands it writes are read against what you asked: "only on this
+  machine" sends back `-p 3000:8080` or a web server open to the network.
+- It helps with everyday computing (phones, applications, backups), and says
+  hello like anyone would. Networks and security stay its field.
 - The time limit of a profile holds for the whole answer, and Auto gives the
   open model 90 seconds at most. "Vérifier mon certificat" no longer goes to
   the slowest profile, which compares sources.
