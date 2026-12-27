@@ -379,6 +379,12 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
         plan += [functools.partial(S.certfr, f, software=software), functools.partial(S.nvd_recent, f, software),
                  functools.partial(S.kev, f, software=software)]
     res = Research(terms=terms, network=network)
+
+    def how(src):  # "none" without the network: it was not looked for outside, and the page says so
+        if not network and (src is None or src.how in ("none", "error") and not src.facts):
+            return "offline"
+        return "error" if src is None else src.how
+
     for step in plan:
         if len(res.sources) >= max_sources:
             break
@@ -390,7 +396,7 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
             src = None
         if src and src.facts:
             res.sources.append(src)
-        step_event({**ev, "state": "done", "found": bool(src and src.facts), "how": src.how if src else "error"})
+        step_event({**ev, "state": "done", "found": bool(src and src.facts), "how": how(src)})
     if web_queries > 0:
         queries = list(terms["cve"][:2])
         subject = _subject_query(terms, software, tools)
@@ -408,7 +414,7 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
                 src = S.web(f, q)
             except Exception:  # an answer that is not what SearXNG sends: skipped
                 src = None
-            step_event({"kind": "web", "what": q, "state": "done", "how": src.how if src else "error",
+            step_event({"kind": "web", "what": q, "state": "done", "how": how(src),
                         "found": bool(src and src.facts and src.facts[0]["results"]),
                         "n": len(src.facts[0]["results"]) if src and src.facts else 0})
             if src is None:

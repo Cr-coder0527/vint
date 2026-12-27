@@ -837,7 +837,7 @@ const T = FR ? {
   thinking: "Réflexion", thoughtFor: t => `Réfléchi pendant ${t}`, tool: "Outil",
   sources: n => `Sources et vérifications (${n})`, verified: "Vérifiées", diagram: "Générer un synoptique", drawing: "Dessin…",
   src: {nvd_cve: "NVD (NIST)", nvd_recent: "NVD (NIST), CVE récentes", kev: "CISA KEV", certfr: "CERT-FR (ANSSI)", epss: "FIRST EPSS", ghsa: "GitHub Advisory Database", osv: "OSV", rfc: "RFC Editor", web: "Recherche web (SearXNG)", page: "Lecture de la page"},
-  how: {cache: "depuis le cache", stale: "cache ancien", none: "rien trouvé", refused: "refusé", error: "injoignable"}, sentNote: "Seul l'identifiant indiqué part sur Internet.",
+  how: {cache: "depuis le cache", stale: "cache ancien", offline: "hors ligne, rien envoyé", none: "rien trouvé", refused: "refusé", error: "injoignable"}, sentNote: "Seul l'identifiant indiqué part sur Internet.",
   calc: {title: "Diagnostic du calcul", kind: "Exercice reconnu", method: "Méthode", checked: "Contrôle", ignored: "Nombres laissés de côté", from: "Origine de chaque affirmation",
          o: {USER_INPUT: "donnée de la question", CALCULATED: "calculé", INFERRED: "déduit", ASSUMPTION: "hypothèse", RETRIEVED_FACT: "documentation", UNKNOWN: "manquant"}},
   relay: "Relais",
@@ -944,7 +944,7 @@ const T = FR ? {
   thinking: "Thought process", thoughtFor: t => `Thought for ${t}`, tool: "Tool",
   sources: n => `Sources and checks (${n})`, verified: "Verified", diagram: "Generate a diagram", drawing: "Drawing…",
   src: {nvd_cve: "NVD (NIST)", nvd_recent: "NVD (NIST), recent CVEs", kev: "CISA KEV", certfr: "CERT-FR (ANSSI)", epss: "FIRST EPSS", ghsa: "GitHub Advisory Database", osv: "OSV", rfc: "RFC Editor", web: "Web search (SearXNG)", page: "Reading the page"},
-  how: {cache: "from the cache", stale: "old cache", none: "nothing found", refused: "refused", error: "unreachable"}, sentNote: "Only the identifier shown goes out.",
+  how: {cache: "from the cache", stale: "old cache", offline: "offline, nothing sent", none: "nothing found", refused: "refused", error: "unreachable"}, sentNote: "Only the identifier shown goes out.",
   calc: {title: "Calculation diagnostic", kind: "Exercise read", method: "Method", checked: "Check", ignored: "Numbers left aside", from: "Where each statement comes from",
          o: {USER_INPUT: "given in the question", CALCULATED: "computed", INFERRED: "deduced", ASSUMPTION: "assumption", RETRIEVED_FACT: "documentation", UNKNOWN: "missing"}},
   relay: "Hand-over",
@@ -1820,7 +1820,7 @@ function liveHTML(m) {
   if (!f || f.status) return m.segs && m.segs.length ? "" : `<div class="live"><span class="eyes"><i></i><i></i><i></i></span><span class="lbl">${esc(T.live.wait)}</span></div>`;
   const label = !f.title ? T.live.wait : f.searching ? T.live.net : `${(f.title || "").replace(/^Vint /, "")} · ${(T.lv[f.level] || [f.level])[0]} — ${T.live.tryN(f.n || 0, f.tries || 1)}${f.after ? ` · ${T.live.after(f.after)}` : ""}`;
   const runs = runsHTML(f, true);
-  const steps = (f.steps || []).map(x => `<li>${x.state === "start" ? '<span class="spinner"></span>' : x.found ? '<span class="dot-ok"></span>' : '<span class="dot-no"></span>'}<span>${esc(T.src[x.kind] || x.kind)}</span>${x.what ? `<code>${esc(x.what)}</code>` : ""}</li>`).join("");
+  const steps = (f.steps || []).map(x => `<li>${x.state === "start" ? '<span class="spinner"></span>' : x.found ? '<span class="dot-ok"></span>' : '<span class="dot-no"></span>'}<span>${esc(T.src[x.kind] || x.kind)}</span>${x.what ? `<code>${esc(x.what)}</code>` : ""}${x.state !== "start" && (!x.found || ["cache", "stale"].includes(x.how)) ? `<span class="muted">${esc(T.how[x.how] || T.how.none)}</span>` : ""}</li>`).join("");
   return `<div class="live"><span class="eyes"><i></i><i></i><i></i></span><span class="lbl">${esc(label)}</span><span class="muted">${secs(Date.now() - f.t0)}</span></div>`
     + (runs || steps ? `<div class="live-steps"><ul class="steps">${steps}${runs}</ul></div>` : "")
     + (m.draft ? `<div class="draft"><p class="note">${ic("pencil")}${esc(T.live.draft)}</p><div class="prose">${md(m.draft)}</div></div>` : "");
