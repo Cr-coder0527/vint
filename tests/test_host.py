@@ -9,7 +9,7 @@ import pytest
 
 from vint import host
 from vint.cli import exercise
-from vint.host import conf, knowable, look, subject, verdict, wall
+from vint.host import ask as asks, conf, knowable, look, subject, verdict, wall
 from vint.solve import solve
 from vint.tools import Tools
 
@@ -26,7 +26,7 @@ def ask(*turns, lang="fr"):
 
 
 def policy(q, lang="fr"):
-    return wall.policy(q, subject.read(q), lang)
+    return asks.read(q, subject.read(q), lang)
 
 
 # ------------------------------------------------------------------ what the message speaks of
@@ -226,3 +226,120 @@ def test_nothing_raises_and_everything_is_said_with_its_origin():
 def test_english_answers_are_in_english(lang, q):
     t = ask(q, lang="en").text.lower()
     assert not any(f" {w} " in t for w in ("le", "les", "une", "est", "pour", "depuis", "sur")), t
+
+
+# ------------------------------------------------------------------ requests: all of it understood, or no command
+def rules(q, lang="fr"):
+    p = policy(q, lang)
+    if p is None:
+        return None
+    if isinstance(p, asks.Unclear):
+        return "?"
+    assert wall.proved(p, wall.compile(p))[0] == []
+    return p.refuse_rest, {(r.allow, r.port, r.proto, r.source) for r in p.rules}
+
+
+IN, OUT = True, False
+
+
+@pytest.mark.parametrize("q, rest, want", [
+    ("ferme tout mais laisse ssh et https ouverts", True, {(IN, 22, "tcp", ""), (IN, 443, "tcp", "")}),
+    ("n'autorise que le 22 et le 443", True, {(IN, 22, "tcp", ""), (IN, 443, "tcp", "")}),
+    ("bloque ssh pour tout le monde sauf 10.0.0.5", False, {(IN, 22, "tcp", "10.0.0.5"), (OUT, 22, "tcp", "")}),
+    ("iptables block ssh from 192.0.2.9", False, {(OUT, 22, "tcp", "192.0.2.9")}),
+    ("autorise ssh depuis 10.0.0.5 avec ufw", False, {(IN, 22, "tcp", "10.0.0.5")}),
+    ("autorise ssh uniquement depuis 10.0.0.5", False, {(IN, 22, "tcp", "10.0.0.5"), (OUT, 22, "tcp", "")}),
+    ("ufw allow ssh only from 10.0.0.5 and block port 3306", False, {(IN, 22, "tcp", "10.0.0.5"), (OUT, 22, "tcp", ""), (OUT, 3306, "tcp", "")}),
+    ("allow https from anywhere and ssh from 10.0.0.0/8 only", False, {(IN, 443, "tcp", ""), (IN, 22, "tcp", "10.0.0.0/8"), (OUT, 22, "tcp", "")}),
+    ("autorise ssh depuis 10.0.0.5 et mysql depuis 10.0.0.6 avec ufw", False, {(IN, 22, "tcp", "10.0.0.5"), (IN, 3306, "tcp", "10.0.0.6")}),
+    ("ufw allow mysql only from 10.1.1.2.", False, {(IN, 3306, "tcp", "10.1.1.2"), (OUT, 3306, "tcp", "")}),
+    ("ufw bloque tout sauf 22/tcp et 443/tcp", True, {(IN, 22, "tcp", ""), (IN, 443, "tcp", "")}),
+    ("ufw ouvre https mais pas ssh", False, {(IN, 443, "tcp", "")}), ("allow port 53 udp", False, {(IN, 53, "udp", "")}), ("ouvre les ports 5353 et 1900 en udp avec ufw", False, {(IN, 5353, "udp", ""), (IN, 1900, "udp", "")}),
+    ("bloque 192.0.2.9 avec ufw", False, {(OUT, 0, "any", "192.0.2.9")}), ("laisse le 3306 fermé et ouvre le 443", False, {(OUT, 3306, "tcp", ""), (IN, 443, "tcp", "")}),
+    ("comment ouvrir le port 443 sur debian 12 ?", False, {(IN, 443, "tcp", "")}), ("only allow 10.0.0.0/8 to reach redis", False, {(IN, 6379, "tcp", "10.0.0.0/8"), (OUT, 6379, "tcp", "")}),
+])
+def test_what_is_understood(q, rest, want):
+    assert rules(q) == (rest, want)
+
+
+@pytest.mark.parametrize("q", ["ufw allow outbound mysql only to 2001:db8::1", "firewalld block port 3306 in the trusted zone", "ufw default incoming is allow, restrict mysql to 10.0.0.0/8", "ouvre le port de jellyfin et ssh avec ufw",
+                               "open port 22 for 2 hours with ufw", "ouvre les ports 8000 à 8100", "limite ssh à mon ip", "ne bloque pas ssh avec ufw", "autorise ssh depuis 10.0.0.5 et https avec ufw", "ouvre le 443 sur eth0 avec nftables",
+                               "ufw ouvre ssh mais ferme ssh", "autorise ssh sauf depuis la chine avec ufw", "autorise ssh uniquement depuis mon bureau avec ufw"])
+def test_a_word_not_understood_gives_no_command(q):
+    assert rules(q) == "?"
+    r = ask(q)
+    assert r.status == "clarify" and r.missing and "sudo" not in r.text and "```" not in r.text
+
+
+@pytest.mark.parametrize("q", ["comment savoir si iptables bloque ssh ?", "how do i open a pdf on windows 11?", "does ufw block port 22?", "comment bloquer la connexion root ssh sur le port 2222 ?", "voir les règles ufw", "la porte est ouverte, ferme-la",
+                               "comment ouvrir un fichier de 80 Mo ?", "how do i open a file on port of call 5?"])
+def test_no_rule_was_asked_for(q):
+    assert policy(q) is None
+
+
+def test_random_requests_are_read_as_built():
+    """Requests put together from clauses whose meaning is known: read as built, or said not understood; never otherwise."""
+    rng, read_ = random.Random(8), 0
+    names = {"ssh": 22, "https": 443, "mysql": 3306, "redis": 6379, "grafana": 3000, "le port 8443": 8443, "le port 25565": 25565}
+    for _ in range(1500):
+        picked, parts, want, rest = rng.sample(sorted(names), 4), [], set(), False
+        for k in range(rng.randint(1, 3)):
+            n, p = picked[k], names[picked[k]]
+            src = f"{rng.choice(['10.0.0.', '192.168.4.', '198.51.100.'])}{rng.randint(1, 250)}"
+            kind = rng.randrange(6)
+            if kind == 0:
+                parts.append(rng.choice([f"ouvre {n}", f"autorise {n}", f"laisse {n} ouvert"])); want.add((IN, p, "tcp", ""))
+            elif kind == 1:
+                parts.append(rng.choice([f"ferme {n}", f"bloque {n}", f"interdis {n}"])); want.add((OUT, p, "tcp", ""))
+            elif kind == 2:
+                parts.append(rng.choice([f"autorise {n} seulement depuis {src}", f"limite {n} à {src}", f"bloque {n} sauf depuis {src}"])); want |= {(IN, p, "tcp", src), (OUT, p, "tcp", "")}
+            elif kind == 3:
+                parts.append(f"bloque {n} depuis {src}"); want.add((OUT, p, "tcp", src))
+            elif kind == 4:
+                parts.append(f"autorise {n} depuis {src}"); want.add((IN, p, "tcp", src))
+            elif k == 0:
+                parts.append(f"bloque tout sauf {n} et {picked[3]}"); want |= {(IN, p, "tcp", ""), (IN, names[picked[3]], "tcp", "")}; rest = True
+            else:
+                parts.append(f"ouvre {n}"); want.add((IN, p, "tcp", ""))
+        q = parts[0] + "".join(rng.choice([" et ", ", ", " puis ", ", et "]) + x for x in parts[1:]) + rng.choice([" avec ufw", " avec nftables", " avec iptables", " avec firewalld", "", " stp"])
+        got = rules(q)
+        assert got == "?" or got == (rest, want), (q, got, want)
+        read_ += got != "?"
+    assert read_ > 1350, read_
+
+
+def test_a_port_said_earlier_is_kept():
+    r = ask("i use ssh on port 2222", "ufw only allow ssh and https", lang="en")
+    assert "2222/tcp" in r.text and " 22/tcp" not in r.text
+
+
+def test_an_existing_password_file_is_never_created_again():
+    for q in ("comment ajouter un mot de passe pour un 2e utilisateur mosquitto ?", "comment changer le mot de passe de paul sur nginx sans effacer les autres ?", "comment mettre un mot de passe à nginx ?"):
+        assert " -c " not in ask(q).text
+    assert "paul" in ask("comment changer le mot de passe de paul sur nginx ?").text and r"\password alice" in ask("how to change alice's password in postgresql?", lang="en").text
+
+
+def test_root_is_closed_only_after_another_account_works():
+    t = ask("how do i disable root login on ssh? i only have root", lang="en").text
+    assert t.index("adduser") < t.index("sudo -v") < t.index("PermitRootLogin no")
+    t = ask("how do i disable password authentication for ssh on port 2222?", lang="en").text
+    assert t.index("-p 2222 -o PreferredAuthentications=publickey") < t.index("PasswordAuthentication no")
+
+
+@pytest.mark.parametrize("q, port", [("how to change the ssh port to 2222 on debian 12 using firewalld?", 2222), ("comment passer ssh du port 22 au port 2200 sur ubuntu 24.04 ?", 2200), ("change ssh port from 2222 to 2022, how?", 2022)])
+def test_the_new_port_is_the_one_asked(q, port):
+    r = ask(q)
+    assert r.data["target"] == port and f"Port {port}\n" in r.text
+
+
+@pytest.mark.parametrize("q, first", [("redis est ouvert sur internet, pas derriere un vpn, c'est ok ?", "**Non**"), ("can i risk leaving redis open to the internet?", "**No**"), ("puis-je laisser vnc ouvert sur internet sans danger ?", "**Non**"),
+                                      ("redis sur internet sans mot de passe, c'est grave ?", "**Oui**")])
+def test_what_is_denied_is_not_taken_as_said(q, first):
+    r = ask(q, lang="en" if q.startswith("can") else "fr")
+    assert r.text.startswith(first), r.text[:120]
+
+
+def test_two_services_two_places_and_the_latest_word_wins():
+    t = ask("is it safe to leave redis behind a vpn and mysql open to the internet?", lang="en").text
+    assert "**Redis** — **Yes**" in t and "**MySQL / MariaDB** — **No**" in t
+    assert ask("redis derrière un vpn, c'est ok ?", "maintenant il est ouvert sur internet", "c'est ok ?").text.startswith("**Non**")

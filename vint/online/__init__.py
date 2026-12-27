@@ -164,15 +164,19 @@ class Research:
     def network_used(self):
         return any(e["from"] == "network" for e in self.events)
 
-    def evidence(self):
+    def passages(self):
+        """(address, what it says, one fact a line) of each source: two sources never prove a sentence together."""
         out = []
         for s in self.sources:
-            out.append(s.url)
-            out += [render(f, "en") for f in s.facts] + [render(f, "fr") for f in s.facts]
+            said = [render(f, lang) for lang in ("en", "fr") for f in s.facts]
             for f in s.facts:
-                out += [x.get("link", "") for x in f.get("items", [])] + [x.get("id", "") for x in f.get("top", [])]
-                out += [x.get("id", "") for x in f.get("latest", [])]
-        return " ".join(out)
+                said += [x.get("link", "") for x in f.get("items", [])] + [x.get("id", "") for x in f.get("top", [])]
+                said += [x.get("id", "") for x in f.get("latest", [])]
+            out.append((s.url, "\n".join(x for x in said if x)))
+        return out
+
+    def evidence(self):
+        return " ".join(f"{url} {said}" for url, said in self.passages()).replace("\n", " ")
 
     def digest(self, lang, web=True, snippets=False):
         """The sheet shown after the answer; web=False keeps the official sources only,

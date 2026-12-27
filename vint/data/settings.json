@@ -1,5 +1,5 @@
 {
-  "_about": "Where a service keeps its settings and how each one is written: read by vint/host/conf.py. {port}, {address} and {file} are filled in. Every line comes from the service's own documentation (source). To correct or add a service, one entry is enough.",
+  "_about": "Where a service keeps its settings and how each one is written: read by vint/host/conf.py. {port}, {address}, {user} and {file} are filled in; a value may differ by system (debian, rhel). Every line comes from the service's own documentation (source). A password file is never created over an existing one (no -c). To correct or add a service, one entry is enough.",
   "ssh": {
     "unit": {
       "debian": "ssh",
@@ -68,10 +68,11 @@
       "listen_addresses = '{address}'"
     ],
     "password_commands": [
-      "sudo -u postgres psql -c '\\password postgres'"
+      "sudo -u postgres psql -c '\\password {user}'"
     ],
     "try": "sudo -u postgres psql -c 'SHOW listen_addresses'",
-    "source": "https://www.postgresql.org/docs/current/runtime-config-connection.html"
+    "source": "https://www.postgresql.org/docs/current/runtime-config-connection.html",
+    "user": "postgres"
   },
   "mysql": {
     "unit": {
@@ -91,7 +92,7 @@
       "bind-address = {address}"
     ],
     "password_commands": [
-      "sudo mysql -e \"ALTER USER 'USER'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
+      "sudo mysql -e \"ALTER USER '{user}'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
     ],
     "source": "https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html"
   },
@@ -113,7 +114,7 @@
       "bind-address = {address}"
     ],
     "password_commands": [
-      "sudo mariadb -e \"ALTER USER 'USER'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
+      "sudo mariadb -e \"ALTER USER '{user}'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
     ],
     "source": "https://mariadb.com/kb/en/configuring-mariadb-for-remote-client-access/"
   },
@@ -136,8 +137,11 @@
       "security:",
       "  authorization: enabled"
     ],
-    "before_password": "mongosh admin --eval \"db.createUser({user: 'admin', pwd: passwordPrompt(), roles: ['root']})\"",
-    "source": "https://www.mongodb.com/docs/manual/reference/configuration-options/"
+    "before_password": [
+      "mongosh admin --eval \"db.createUser({{user: '{user}', pwd: passwordPrompt(), roles: ['root']}})\""
+    ],
+    "source": "https://www.mongodb.com/docs/manual/reference/configuration-options/",
+    "user": "admin"
   },
   "nginx": {
     "unit": {
@@ -161,8 +165,15 @@
       "auth_basic \"Restricted\";",
       "auth_basic_user_file /etc/nginx/.htpasswd;"
     ],
-    "before_password": "sudo htpasswd -c /etc/nginx/.htpasswd USER",
-    "source": "https://nginx.org/en/docs/http/ngx_http_core_module.html#listen"
+    "before_password": [
+      "sudo touch /etc/nginx/.htpasswd",
+      "sudo htpasswd /etc/nginx/.htpasswd {user}"
+    ],
+    "source": "https://nginx.org/en/docs/http/ngx_http_core_module.html#listen",
+    "package": {
+      "debian": "apache2-utils",
+      "rhel": "httpd-tools"
+    }
   },
   "apache": {
     "unit": {
@@ -193,13 +204,23 @@
       "rhel": "/etc/sysconfig/memcached"
     },
     "restart": "restart",
-    "port": [
-      "-p {port}"
-    ],
-    "bind": [
-      "-l {address}",
-      "-U 0"
-    ],
+    "port": {
+      "debian": [
+        "-p {port}"
+      ],
+      "rhel": [
+        "PORT=\"{port}\""
+      ]
+    },
+    "bind": {
+      "debian": [
+        "-l {address}",
+        "-U 0"
+      ],
+      "rhel": [
+        "OPTIONS=\"-l {address} -U 0\""
+      ]
+    },
     "source": "https://docs.memcached.org/serverguide/configuring/"
   },
   "elasticsearch": {
@@ -257,7 +278,10 @@
       "allow_anonymous false",
       "password_file /etc/mosquitto/passwd"
     ],
-    "before_password": "sudo mosquitto_passwd -c /etc/mosquitto/passwd USER",
+    "before_password": [
+      "sudo touch /etc/mosquitto/passwd",
+      "sudo mosquitto_passwd /etc/mosquitto/passwd {user}"
+    ],
     "source": "https://mosquitto.org/man/mosquitto-conf-5.html"
   },
   "ollama": {

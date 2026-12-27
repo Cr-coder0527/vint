@@ -10,10 +10,10 @@ import re
 
 from vint.family import fold
 from vint.host import subject as sub
-from vint.host import wall
+from vint.host import ask, wall
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "settings.json")
-ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b"
+ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b|\bhow\s*\?"
 WHAT = [
     ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
     ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
@@ -38,8 +38,8 @@ def entry(service):
 def wants(question, subject):
     """(what to set, service, its settings) or None."""
     f = fold(question)
-    if not re.search(ASKS, f) or re.search(NO, f):
-        return None
+    if not re.search(ASKS, f) or re.search(NO, f) or subject.system in ("windows", "macos") or re.search(r"\b(?:docker|conteneurs?|containers?|compose|kubernetes|k8s)\b", f):
+        return None  # files and commands of a Linux machine: elsewhere they are others
     what = next((k for k, p in WHAT if re.search(p, f)), "")
     s = subject.one
     if what in ("keyonly", "noroot") and re.search(r"\bssh\b", f) and (s is None or s.id != "ssh"):
@@ -59,13 +59,32 @@ def wants(question, subject):
 
 
 def _by(system, v):
-    return v if isinstance(v, str) else v.get("rhel" if system == "rhel" else "debian")
+    return v.get("rhel" if system == "rhel" else "debian") if isinstance(v, dict) else v
+
+
+# the account a password is for: "le mot de passe de paul", "alice's password", "un mot de passe pour paul"
+ACCOUNT = [r"\b(?:utilisat(?:eur|rice)|user|compte|account|role) (?:named |called |nomme |appele )?([a-z_][\w.-]{1,30})\b", r"\b(?:mots? de passe|mdp) (?:de |d'|du |pour |a )(?:l'utilisateur |le role |user )?([a-z_][\w.-]{1,30})\b",
+           r"\b([a-z_][\w.-]{1,30})'s (?:password|account)\b", r"\bpassword (?:of|for) (?:the )?(?:user |role |account )?([a-z_][\w.-]{1,30})\b"]
+NOT_ACCOUNTS = set("mon ma mes my the le la les l un une des du de a an this that ce cette notre our your ton ta tes son sa admin_ mot passe password sur on in for pour avec with sans without et and ou or is est serveur server service base database data instance".split())
+
+
+def account(question):
+    f = fold(question).replace("’", "'")
+    for p in ACCOUNT:
+        for m in re.finditer(p, f):
+            name = m.group(1)
+            if name not in NOT_ACCOUNTS and not sub.services(name) and not name.isdigit():
+                at = re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", question)
+                return at.group(0) if at else name
+    return ""
 
 
 def new_port(question, service):
-    """The port asked for: "sur le 2222", "vers 2222", "to 2222"; None when the user names none."""
-    f = fold(question)
-    nums = [int(x) for x in re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d.])", f)]
+    """The port asked for: "sur le 2222", "vers 2222", "from 22 to 2222"; None when the user names none. The number of
+    an operating system ("debian 12") is no port."""
+    f = sub.without_versions(fold(question))
+    towards = re.findall(r"\b(?:vers|pour|to|en|a|sur|par|on|into|be|=)\s+(?:le |the |port |le port |the port )?(\d{2,5})(?![\d.])", f)
+    nums = [int(x) for x in towards or re.findall(r"(?<![\d.:/])(\d{2,5})(?![\d.])", f)]
     nums = [n for n in nums if 0 < n < 65536 and n != service.usual]
     return nums[-1] if nums else None
 
@@ -75,6 +94,10 @@ def steps(what, s, known, question, subject, fr):
     system = subject.system if subject.system in ("debian", "ubuntu", "rhel") else "debian"
     unit, path = _by(system, known["unit"]), _by(system, known["file"])
     out, notes = [], []
+    f = fold(question)
+    who = account(question) or known.get("user") or "USER"
+    filled = lambda cmds: [c.format(user=who) for c in cmds]
+    here = f"-p {s.port} " if known.get("remote") and s.port and s.port != s.usual and what != "port" else ""  # SSH answers there now
     port = s.port or s.usual
     target = new_port(question, s) if what == "port" else port
     if what == "port" and target is None:
@@ -84,20 +107,28 @@ def steps(what, s, known, question, subject, fr):
     if path.startswith("/"):
         out.append(("Garder une copie du réglage actuel :" if fr else "Keep a copy of the current settings:", [f"sudo cp {path} {path}.bak"]))
     if what == "port" and known.get("remote"):
-        t, _ = wall.tool("", system)
+        t, _ = ask.tool(f, system)  # the firewall the user named, else the usual one
         p = wall.Policy([wall.Rule(True, target, "tcp")], tool=t)
-        out.append((f"Laisser d'abord entrer le nouveau port au pare-feu ({wall.SHOWN[t]}), avant de toucher au service :" if fr else f"Let the new port in at the firewall first ({wall.SHOWN[t]}), before touching the service:", wall.compile(p).split("\n")[:1 if t == "ufw" else 2]))
+        out.append((f"Laisser d'abord entrer le nouveau port au pare-feu ({wall.SHOWN[t]}), avant de toucher au service :" if fr else f"Let the new port in at the firewall first ({wall.SHOWN[t]}), before touching the service:", wall.compile(p).split("\n")[:2 if t == "firewalld" else 1]))
         if system == "rhel":
             out.append(("Dire à SELinux que ce port est pour SSH :" if fr else "Tell SELinux this port is for SSH:", [f"sudo semanage port -a -t ssh_port_t -p tcp {target}"]))
     if what == "password" and "password_commands" in known:
-        out = [("Définir le mot de passe :" if fr else "Set the password:", known["password_commands"])]
+        out = [((f"Définir le mot de passe de `{who}` :" if fr else f"Set `{who}`'s password:") if who != "USER" else ("Définir le mot de passe (`USER` : le compte à changer) :" if fr else "Set the password (`USER`: the account to change):"), filled(known["password_commands"]))]
         return out, notes, known, None
     if what == "password" and known.get("before_password"):
-        out.append(("Créer le compte :" if fr else "Create the account:", [known["before_password"]]))
+        out.append(((f"Créer le compte `{who}`, ou changer son mot de passe ; les autres comptes restent :" if fr else f"Create the account `{who}`, or change its password; the other accounts stay:"), filled(known["before_password"])))
+        if known.get("package"):
+            notes.append(f"`htpasswd` vient du paquet `{_by(system, known['package'])}`." if fr else f"`htpasswd` comes with the package `{_by(system, known['package'])}`.")
+    if what == "noroot":
+        alone = re.search(r"\b(?:que|seulement|uniquement|only|just)\b[^.?!]{0,20}\broot\b|\bpas d'autre compte\b|\bno other (?:account|user)\b", f)
+        make = ["sudo adduser NAME", f"sudo usermod -aG {'wheel' if system == 'rhel' else 'sudo'} NAME"] + (["sudo rsync -a --chown=NAME:NAME /root/.ssh /home/NAME/"] if alone else [])
+        if alone:
+            out.append(("**Crée d'abord un autre compte administrateur**, avec tes clés : sans lui, tu ne pourras plus entrer." if fr else "**First create another administrator account**, with your keys: without it you could not get back in.", make))
+        out.append(("Vérifier qu'un autre compte que root entre et passe administrateur, sinon tu te fermes la porte :" if fr else "Check that an account other than root gets in and can become administrator, or you lock yourself out:", [f"ssh {here}-t NAME@SERVER sudo -v"]))
     if what == "keyonly":
-        out.append(("Vérifier d'abord que la connexion par clé marche, sinon tu te fermes la porte :" if fr else "First check that logging in with a key works, or you lock yourself out:", ["ssh -o PasswordAuthentication=no USER@SERVER"]))
+        out.append(("Vérifier d'abord que la connexion par clé marche, sinon tu te fermes la porte :" if fr else "First check that logging in with a key works, or you lock yourself out:", [f"ssh {here}-o PreferredAuthentications=publickey USER@SERVER"]))
     where = f"`{path}`" + (f", {'dans' if fr else 'in'} `{known['section']}`" if known.get("section") else "")
-    lines = [x.format(**values) for x in known[what]]
+    lines = [x.format(**values) for x in _by(system, known[what])]
     out.append((f"Mettre dans {where} :" if fr else f"Put in {where}:", lines))
     if known.get("test"):
         out.append(("Tester le fichier (rien ne s'affiche quand il est bon) :" if fr else "Test the file (nothing is printed when it is right):", [known["test"]]) if s.id in ("ssh", "openssh") else ("Tester le fichier :" if fr else "Test the file:", [known["test"]]))

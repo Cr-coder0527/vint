@@ -39,7 +39,7 @@ def _listener(f, s, h, q):
         return None  # "quel service écoute habituellement sur le port 22 ?": a fact, not this machine
     p = s.port
     return View("listener", (f"Le programme qui tient le port {p}", f"The program that holds port {p}"),
-                {"linux": [f"sudo ss -ltnup 'sport = :{p}'"], "macos": [f"sudo lsof -nP -i :{p}"], "windows": [f"Get-Process -Id (Get-NetTCPConnection -LocalPort {p}).OwningProcess"]},
+                {"linux": [f"sudo ss -ltnup 'sport = :{p}'"], "macos": [f"sudo lsof -nP -i :{p}"], "windows": [f"Get-Process -Id (Get-Net{'UDPEndpoint' if s.proto == 'udp' else 'TCPConnection'} -LocalPort {p}).OwningProcess"]},
                 ("Rien d'affiché : aucun programme n'écoute sur ce port.", "Nothing printed: no program listens on this port."))
 
 
@@ -127,9 +127,10 @@ def _attempts(f, s, h, q):
 
 
 def _rules(f, s, h, q):
-    if not re.search(r"\b(?:voir|lister|afficher|connaitre|verifier|savoir|etat|see|list|show|check|status|is)\b[^.?!]{0,40}\b(?:pare-?feu|firewall|ufw|firewalld|iptables|nftables)\b", f) or re.search(r"\b(?:ouvr\w+|ferm\w+|bloqu\w+|autoris\w+|allow|block|open|close|configur\w+|activer|enable)\b", f):
+    if (not re.search(r"\b(?:voir|lister|afficher|connaitre|verifier|savoir|etat|see|list|show|check|status|is|does|tell)\b[^.?!]{0,40}\b(?:pare-?feu|firewall|ufw|firewalld|iptables|nftables)\b", f) or re.search(r"\b(?:configur\w+|activer|enable|desactiver|disable|installer|install)\b", f)
+            or re.search(r"\b(?:ouvr\w+|ferm\w+|bloqu\w+|autoris\w+|allow\w*|block\w*|open|close)\b", f) and not re.search(r"\b(?:si|if|whether|quels?|which|ce que|what|is|does)\b", f)):
         return None
-    from vint.host.wall import TOOLS
+    from vint.host.ask import TOOLS
     t = next((k for k, p in TOOLS if re.search(p, f)), "")
     own = {"ufw": ["sudo ufw status verbose"], "firewalld": ["sudo firewall-cmd --list-all"], "nftables": ["sudo nft list ruleset"], "iptables": ["sudo iptables -L -n -v --line-numbers"]}
     return View("rules", ("Les règles de pare-feu en place", "The firewall rules in place"), {"linux": own.get(t, ["sudo ufw status verbose", "sudo nft list ruleset"]), "macos": ["/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate"], "windows": ["Get-NetFirewallProfile | Select-Object Name, Enabled, DefaultInboundAction"]})

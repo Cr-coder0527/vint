@@ -1,0 +1,280 @@
+"""A firewall request read clause by clause, with a closed vocabulary: Policy, Unclear, or None.
+
+The danger is not in the commands (vint/host/wall.py compiles and simulates them), it is in a word that was read past:
+"allow MySQL only to 2001:db8::1", "open HTTPS but not SSH", "in the trusted zone". A restriction that is dropped gives
+commands that open more than what was asked, and simulating them proves nothing, since the simulation compares them
+with the same misreading. So every word of the request has to be known here: a verb, a service, a port, an address, a
+word that changes nothing. One word left over, and no command is given: Unclear names it, and the answer asks.
+
+Clauses are read apart ("allow ssh only from 10.0.0.5 and block port 3306" says two things of two ports); a clause
+without a verb goes on with the one before it ("80, 443 and 22")."""
+import ipaddress
+import re
+from dataclasses import dataclass, field
+
+from vint.family import fold
+from vint.host import subject as sub
+
+TOOLS = [("ufw", r"\bufw\b"), ("firewalld", r"\bfirewalld\b|\bfirewall-cmd\b"), ("nftables", r"\bnft(?:ables)?\b"), ("iptables", r"\biptables\b"),
+         ("windows", r"\bpare-?feu (?:de |sous )?windows\b|\bwindows (?:defender|firewall)\b|\bdefender\b|\bnetsh\b|\bpowershell\b|\bnew-netfirewallrule\b")]
+OPEN = (r"\b(?:ouvr\w+|(?:soit|soient|reste|restent) ouverte?s?|autoris\w+|laiss(?!ait)\w+|accept(?:e|er|ez|ing)?|permet\w*|permit\w*|debloqu\w+|unblock\w*|allow(?:ing)?|open(?:ing)?|let(?:ting)?|gard(?:e|er|ez)|keep(?:ing)?)\b"
+        r"|\b(?:seule?s?|only)\b[^.?!,;]{0,45}\b(?:acced\w+|joindre|atteindre|reach|access|connect)\b")
+SHUT = r"\b(?:ferm\w+|bloqu\w+|interdi\w+|refus\w+|coup(?:e|er|ez)|clos(?:e|ing)|block(?:ing|ed)?|deny|den(?:ied|ying)|drop(?:ping)?|refuse|reject|shut(?:ting)?)\b"
+LIMIT = r"\b(?:limit(?:e|er|ez|ing)?|restrein\w+|restreign\w+|restrict(?:ing)?|reserv(?:e|er|ez|ing)?)\b"
+VERB = f"(?:{OPEN}|{SHUT}|{LIMIT})"
+VERBS = (OPEN.split("|\\b(?:seule")[0], SHUT, LIMIT)
+EXCEPT = r"\b(?:sauf|a part|excepte|hormis|except(?: for)?|but not|other than|apart from|unless|mais pas|but)\b"
+REST = r"\b(?:tout(?! le monde)(?!es? les (?:ports|adresses|ips?))|tous|toutes?|le reste|les autres|everything|anything|all|the rest|every)\b"
+EVERYONE = r"\b(?:tout le monde|n'importe (?:qui|ou)|toutes? les? (?:adresses|ips?|monde)|everyone|everybody|anyone|anybody|anywhere|the world)\b"
+ONLY = r"\b(?:seule?s?|seulement|uniquement|juste|exclusivement|only|just|exclusively|nothing but)\b|\b(?:n'|ne )(?:\w+ )?(?:laiss\w+|autoris\w+|accept\w+|gard\w+|ouvr\w+)(?: (?:passer|entrer|ouverts?))? que\b|\bque\b(?= (?:depuis|a |aux? |pour |par |de(?:puis)? ))"
+NEGATED = r"\b(?:n'|ne )\s?\w+ pas\b|\bne pas\b|\bdo(?:n't| not)\b|\bjamais\b|\bnever\b"
+FROM = r"\b(?:depuis|from|pour|for|a|aux?|to|par|by|de|venant de|coming from)\b"
+MY_LAN = r"\b(?:(?:mon |le |my |the |notre |our )?(?:reseau (?:local|interne|prive|de la maison|du bureau)|lan|local network|home network|private network|office network|internal network))\b"
+MY_OWN = r"\b(?:mon|ma|my) (?:propre |own )?(?:adresse(?: ip)?|ip(?: address)?)\b"
+ADDRESS = re.compile(r"(?<![\w.:])(\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?)(?![\w/]|\.\d)")
+SIX = re.compile(r"(?<![\w.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:/\d{1,3})?")
+RANGE = re.compile(r"\b\d{2,5}\s*(?:-|:|\ba\b|\bto\b|\bau\b)\s*\d{2,5}\b")
+# asks to look, for a reason, or for an opinion: no rule is to be written
+LOOKS = (r"\b(?:savoir|voir|sais|verifi\w+|check|see|tell|know|find out|teste?r?|regarde\w*|comprendre|understand|is|does|did|est-ce que|qu'est-ce)\b[^.?!,;]{0,24}\b(?:si|s'il|if|whether|quel\w*|qui|which|what|ce que|pourquoi|why|(?:mon|le|the|my) (?:pare-?feu|firewall))\b"
+         r"|\b(?:est-ce que|does|is|did|has)\b (?:mon |le |la |the |my |ufw|iptables|nftables|firewalld|windows)[^.?!]{0,30}" + VERB + r"|\b(?:lister|liste|list|affiche\w*|show|see|voir) (?:moi |me )?(?:les |the |mes |my )?(?:regles|rules|ports)\b")
+OPINION = r"\bpourquoi\b|\bwhy\b|\bfaut-il\b|\bdois-je\b|\bshould i\b|\best-ce que je dois\b|\best-ce qu.il faut\b|\bdifference\b|\best-ce (?:que c'est )?(?:grave|dangereux|risque|utile|normal)\b|\ba quoi (?:ca )?sert\b|\bc'est quoi\b|\bwhat is\b|\bconsequences?\b|\bque se passe\b|\bwhat happens\b"
+STANDS = r"\b(?:est|sont|etait|semble|parait|is|are|was|seems|stays)(?:[- ](?:il|elle|ils|elles|it|they|deja|bien|toujours|encore|already|still|not|pas|tout|all))* (?:ouvert\w*|ferme\w*|bloque\w*|autorise\w*|interdit\w*|refuse\w*|open|closed|blocked|allowed|denied|refused)\b"
+BROKEN = r"\b(?:lent\w*|slow\w*|coupures?|se coupe\w*|drops? out|ne marche (?:pas|plus)|ne fonctionne (?:pas|plus)|marche (?:pas|plus)|doesn'?t work|does not work|panne|rame)\b|\bs'ouvr\w+|\bslow to open\b"
+LOGIN = r"\broot\b|\bmots? de passe\b|\bpasswords?\b|\bmdp\b|\bcles?\b|\bkeys?\b|\bauthenti\w+\b|\blogins?\b"
+ROUTER = r"\bbox\b|\bredirections?\b|\bredirig\w+\b|\bport forward\w*|\bforward\w*\b|\bnat\b|\bupnp\b|\blivebox\b|\bfreebox\b"
+WALL = r"\bpare-?feu\b|\bfirewall\b|\bregles? (?:de )?(?:pare-?feu|reseau|filtrage)\b|\bfirewall rules?\b"
+HOWTO = r"\b(?:comment|commandes?|regles?|how (?:do|to|can|would)|commands?|rules?|donne\w*|give me|montre\w*|show me|ecris|write|configur\w*|je (?:veux|voudrais|souhaite|dois|cherche)|i (?:want|need|would like|have to)|i'd like|peux-tu|tu peux|peut-on|can you|aide\w*|help)\b"
+
+# what a request may hold beside its verbs, services, ports and addresses, and that changes nothing to it
+FILLER = set("""
+a ai aide aidez aimerais as au aussi autre autres aux avec avoir besoin bien bon bonjour bonsoir c ca cas ce cela ces cet cette ceux chez choses comme comment commande commandes connexion connexions
+contre cote d dans de debian depuis des deux dis dit dois doit doivent donc donne donner donnes donnez du elle elles en encore ensuite entrant entrante entrantes entrants entrer es est et etait etre eux exemple exact exacte exacts faire
+fait fasse faut fedora fois hello help hey il ils ip je juste l la laisse le les lignes ligne linux machine machines maison me merci mes mets mettre mint moi mon monde ne ni nom nos notre nous on ou ouvert ouverte ouverts ouvertes
+par parefeu pare feu passer pc personne peut peux plait pls plus port ports possible pour pourrais pouvoir protocole proxmox puis qu que quelle quelles quels quel qui raspberry reste rester restent rhel regle regles reseau
+s sa salut serveur serveurs service services ses seul seule seuls si sil soit soient son sont souhaite sous sudo sur sous stp svp systeme t ta te tes toi ton tout toute toutes tous trafic tu ubuntu un une utilise utilisant uniquement seulement exclusivement
+va vers_ veut veux via vint voila voudrais vous vps y acces adresse adresses administration admin distant distance dedie ecoute ecoutent entree entrees venant local centos rocky alma almalinux linux arch bash terminal shell ssh_
+able access add address addresses all allowed also am an and another any anybody anyone are at available be block box_ by can change chain cloud coming command commands connection connections could default_ do does
+dont each every everyone everything exact exactly except follow following for from get give go good have hello hey hi home host how i id if in inbound incoming input is it its just keep like line lines machine make
+me my need new no now of ok okay old on one only open or our out_ please port ports protocol remote remotely rest rule rules running s server servers service services set setup shell should show so
+some still such syntax sysadmin thanks thank that the them then there these they thing things this through_ to too traffic up us use using via want wanted way we web what will with would write you your yours
+exact precis precise clean simple simplement simply vite quickly quick rapidement maintenant toujours always rien nothing d'abord first firewall ufw firewalld nftables nft iptables windows defender netsh powershell pare-feu tcp udp
+publique public internet acceder accede accedent joindre atteindre puisse puissent reach access connect who whom else others anyone j m n t d l c qu ne mais ping_ monde_ world exterieur outside dehors autoriser bloquer accessible accessibles joignable reachable externe externes external configure configurer configuration config regler regle ecris ecrire montre montrer montres montrez cherche
+""".split()) - {"vers_", "ssh_", "box_", "default_", "out_", "through_", "monde_", "ping_"}
+
+
+@dataclass
+class Unclear:
+    """A firewall request of which some words were not understood: they are named, no command is given."""
+    words: list = field(default_factory=list)
+    address: bool = False  # "only from my address": which one is not said
+    tool: str = "ufw"
+
+
+@dataclass
+class Clause:
+    text: str
+    opens: bool = False
+    shuts: bool = False
+    limits: bool = False
+    not_these: bool = False  # "mais pas ssh"
+
+
+def tool(f, system=""):
+    """(the firewall to write for, whether the user named it)."""
+    t = next((k for k, p in TOOLS if re.search(p, f)), "")
+    return (t, True) if t else ({"windows": "windows", "rhel": "firewalld"}.get(system, "ufw"), False)
+
+
+def _clauses(f):
+    """The clauses of a request: cut at its punctuation, at "but", and at an "and" that a new verb follows."""
+    cut = re.compile(r"\s*[;,:!?]\s+|\s*[;,!?]\s*$|\.(?:\s+|$)|\s+(?=(?:mais|but|puis|then|ensuite|sauf que)\b)|\s+(?:et|and|&|\+)\s+(?=(?:(?:que|de|d'|aussi|also|to|i|je|on|we|nous|le|la|les|the|tout|toute|tous|all|everything|reste|rest|port|ports|\d+)\s+){0,4}" + VERB + r"|(?:pas|not)\b)")
+    out = []
+    for part in cut.split(f):
+        part = (part or "").strip()
+        if not part:
+            continue
+        verbs = re.sub(STANDS, " ", part)
+        c = Clause(part, bool(re.search(OPEN, verbs)), bool(re.search(SHUT, verbs)), bool(re.search(LIMIT, verbs)))
+        if re.match(r"(?:(?:mais|but|et|and) )?(?:surtout |certainly )?(?:pas|not)\b", part) and not (c.opens or c.shuts or c.limits):
+            c.not_these = True
+            out.append(c)
+        elif c.opens or c.shuts or c.limits or not out or out[-1].not_these:
+            out.append(c)
+        else:
+            out[-1].text += " , " + part
+    return out
+
+
+WHERE = re.compile(f"{EVERYONE}|{MY_LAN}|{ADDRESS.pattern}")
+
+
+def _by_source(c):
+    """"https from anywhere and ssh from 10.0.0.0/8 only": one clause for each place, with the same verb. None when a
+    service has no place of its own beside others that do ("ssh depuis 10.0.0.5 et https": from there too, or from
+    everywhere?)."""
+    ports, places = _ports(c.text), [m.start() for m in WHERE.finditer(c.text)]
+    if not places or not any(s.pos < places[0] for s in ports) or not any(s.pos > places[0] for s in ports):
+        return [c]
+    after = min(s.pos for s in ports if s.pos > places[0])
+    cuts = [m for m in re.finditer(r"\s*(?:,|\bet\b|\band\b|&)\s*", c.text) if places[0] < m.start() < after]
+    if not cuts:
+        return None
+    head, tail = c.text[:cuts[-1].start()], c.text[:min(s.pos for s in ports)] + c.text[cuts[-1].end():]
+    more = _by_source(Clause(tail, c.opens, c.shuts, c.limits)) if WHERE.search(tail) else None
+    return None if more is None else [Clause(head, c.opens, c.shuts, c.limits)] + more
+
+
+def left_over(text):
+    """The words of a clause that are neither a verb, a service, a port, an address nor a word that changes nothing."""
+    rest = ADDRESS.sub(" ", text)
+    for p in (MY_LAN, MY_OWN, EVERYONE, NEGATED, STANDS, *VERBS, ONLY, EXCEPT, WALL):
+        rest = re.sub(p, " ", rest)
+    rest = sub.without_names(rest)
+    rest = re.sub(r"\bports?\s+(?:tcp |udp )?\d{1,5}(?:\s*/\s*(?:tcp|udp))?", " ", rest)
+    out = []
+    for w in re.findall(r"[^\s,;?!()\"«»“”]+", rest):
+        w = w.strip(".:'’-/")
+        if not w or w in FILLER or re.fullmatch(r"\d{1,5}(?:/(?:tcp|udp))?", w) and 0 < int(w.split("/")[0]) < 65536:
+            continue
+        if all(x in FILLER or not x for x in re.split(r"['’-]", w)):
+            continue
+        out.append(w)
+    return out
+
+
+def _ports(text):
+    """The services and ports of one clause, bare numbers included ("sauf 80 et 443")."""
+    found = [s for s in sub.services(text) if s.port]
+    known = {s.port for s in found}
+    rest = ADDRESS.sub(lambda m: " " * len(m.group(0)), text)
+    for m in re.finditer(r"(?<![\w./:-])(\d{1,5})(?:(?:\s*/\s*|\s+(?:en |in |over )?)(tcp|udp)\b)?(?![\w:/-]|\.\d)", rest):
+        n = int(m.group(1))
+        if 0 < n < 65536 and n not in known:
+            e = sub.by_port(n, m.group(2) or "tcp")
+            found.append(sub.Service(e["ID"] if e else f"port-{n}", n, m.group(2) or "tcp", e, True, m.start()))
+            known.add(n)
+        elif m.group(2):
+            next(s for s in found if s.port == n).proto = m.group(2)
+    kinds = set(re.findall(r"\b(tcp|udp)\b", text))
+    if len(kinds) == 1:  # "les ports 53 et 123 en udp"
+        for s in found:
+            s.proto = min(kinds)
+    elif not kinds:  # nothing said of it: a service that answers on both (DNS) is let in, or refused, on both
+        found += [sub.Service(s.id, s.port, "udp" if s.proto == "tcp" else "tcp", s.entry, s.said_port, s.pos) for s in found
+                  if s.entry and s.port in (s.entry["Ports"] or []) and s.port in (s.entry["UDP"] or [])]
+    return sorted(found, key=lambda s: s.pos)
+
+
+def read(question, subject, lang="en"):
+    """The Policy a message asks for; Unclear when it asks for one and holds words not understood; None otherwise."""
+    from vint.host.wall import EXAMPLE_LAN, Policy, Rule
+    f = sub.without_versions(fold(question)).strip()
+    t, said = tool(f, subject.system)
+    named = said or bool(re.search(WALL, f))
+    if re.search(LOOKS, f) or re.search(OPINION, f) or re.search(LOGIN, f) or not named and (re.search(BROKEN, f) or re.search(ROUTER, f)):
+        return None
+    clauses, unknown = [], []
+    for c in _clauses(f):
+        apart = _by_source(c)
+        clauses += apart or [c]
+        unknown += [] if apart else [c.text]
+    asked = [c for c in clauses if c.opens or c.shuts or c.limits]
+    if not asked:
+        return None
+    all_but = any(c.shuts and re.search(REST, c.text) and re.search(EXCEPT, c.text) for c in asked)
+    starts = re.match(rf"(?:(?:salut|bonjour|hello|hi|hey|stp|svp|please|alors|ok|bon|sur|on|sous|windows|linux|debian|ubuntu|only|seulement|n'|ne)[ ,:!]*)*{VERB}", f)
+    if not (named or all_but or re.search(HOWTO, f) or starts):
+        return None
+    if not any(_ports(c.text) for c in clauses) and not any(c.shuts and ADDRESS.search(c.text) for c in clauses):
+        return None
+    # from here on, this is a request for rules: either all of it is understood, or no command is given
+    p = Policy(tool=t, said_tool=said)
+    unknown += [w for c in clauses for w in left_over(c.text)]
+    unknown += SIX.findall(f) + [m.group(0) for m in RANGE.finditer(ADDRESS.sub(" ", f))]
+    excluded = set()
+    for c in clauses:
+        ports = _ports(c.text)
+        if not (c.opens or c.shuts or c.limits):
+            if c.not_these and ports:
+                excluded |= {s.port for s in ports}
+                p.untouched += [s for s in ports]
+            elif ports:
+                unknown.append(c.text)
+            continue
+        if re.search(NEGATED, c.text) and not re.search(ONLY, c.text):
+            if c.shuts or c.limits:
+                unknown.append(c.text)  # "ne bloque pas ssh": to open, or to leave alone?
+                continue
+            c.opens, c.shuts = False, True  # "n'autorise pas ssh"
+        if c.opens and c.shuts:
+            if re.search(r"\b(?:laiss\w+|gard\w+|keep\w*|let)\b", c.text) and len(re.findall(OPEN, c.text)) == 1:
+                c.opens = False  # "laisse le 3306 fermé"
+            else:
+                unknown.append(c.text)
+                continue
+        sources = []
+        for a in ADDRESS.findall(c.text):
+            try:
+                net = ipaddress.ip_network(a, strict=False)
+            except ValueError:
+                unknown.append(a)
+                continue
+            sources.append(str(net) if "/" in a else a)
+        if re.search(MY_LAN, c.text):
+            sources.append(EXAMPLE_LAN)
+            p.assumed_lan = True
+        only, exc, rest = re.search(ONLY, c.text), re.search(EXCEPT, c.text), re.search(REST, c.text)
+        if not sources and re.search(MY_OWN, c.text):
+            return Unclear([], True, t)
+        if (c.limits or only and re.search(r"\b(?:depuis|from)\b", c.text)) and not sources and not (c.limits and rest and exc):
+            unknown.append("depuis où" if lang == "fr" else "from where")
+            continue
+        if c.opens and re.search(r"\bto\s+" + ADDRESS.pattern, c.text):
+            unknown.append("to")  # allowed towards that address, or from it?
+            continue
+        if not ports:
+            if rest and c.shuts and not exc and not sources:
+                p.refuse_rest = True  # "ferme tout" ... "mais laisse ssh"
+            elif c.shuts and sources and not (rest or exc or only):  # "bloque 192.0.2.9": that address, on every port
+                p.rules += [Rule(False, 0, "any", src) for src in sources]
+            elif rest or sources:
+                unknown.append(c.text)
+            continue
+        if c.shuts and rest:
+            if not exc:
+                unknown.append(c.text)
+                continue
+            p.refuse_rest = True
+            p.rules += [Rule(True, s.port, s.proto, src, s.name(lang)) for s in ports for src in sources or [""]]
+        elif c.shuts and sources and not (exc or only):  # "bloque ssh depuis 192.0.2.9": that address, not the others
+            p.rules += [Rule(False, s.port, s.proto, src, s.name(lang)) for s in ports for src in sources]
+        elif c.shuts and sources and exc:  # "bloque le 3306 sauf depuis 10.0.0.5", "ssh pour tout le monde sauf 10.0.0.5"
+            p.rules += [x for s in ports for x in [Rule(True, s.port, s.proto, src, s.name(lang)) for src in sources] + [Rule(False, s.port, s.proto, "", s.name(lang))]]
+        elif c.shuts:
+            if exc or only:
+                unknown.append(c.text)
+                continue
+            p.rules += [Rule(False, s.port, s.proto, "", s.name(lang)) for s in ports]
+        else:  # opens or limits
+            if rest and not only:
+                unknown.append(c.text)
+                continue
+            p.rules += [Rule(True, s.port, s.proto, src, s.name(lang)) for s in ports for src in sources or [""]]
+            if sources and (only or c.limits):
+                p.rules += [Rule(False, s.port, s.proto, "", s.name(lang)) for s in ports]
+            elif only:
+                p.refuse_rest = True
+    for a in p.rules:  # said both ways, or allowed and set aside
+        if a.allow and (a.port in excluded or any(not b.allow and (b.port, b.proto, b.source) == (a.port, a.proto, a.source) for b in p.rules)):
+            unknown.append(a.name or str(a.port))
+    if len({r.source for r in p.rules}) > 6:
+        return None
+    unknown = list(dict.fromkeys(w for w in unknown if w))
+    if unknown:  # "ouvrir un fichier de 80 Mo" is no firewall request
+        return Unclear(unknown, False, t) if named or all_but or sub.ports(f) or sub.services(f) else None
+    if not p.rules:
+        return None
+    p.untouched = [s for s in p.untouched if s.port not in {r.port for r in p.rules}]
+    p.ssh = next((r.port for r in p.rules if r.name in ("SSH", "OpenSSH")), 0)
+    p.lockout = p.refuse_rest and not any(r.allow and (r.port == (p.ssh or 22)) for r in p.rules) and p.tool != "windows"
+    return p

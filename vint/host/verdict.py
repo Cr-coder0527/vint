@@ -13,7 +13,7 @@ FINE = (r"\b(?:ca|c'|cela|ce) ?(?:passe|suffit|va|le fait)\b|\bc'est (?:ok|bon|s
         r"|\bsans (?:danger|risque|probleme|crainte)\b|\bpas (?:grave|dangereux|risque|de danger|de risque)\b|\bis (?:it|this|that) (?:\w+ )?(?:safe|ok|okay|fine|secure|alright|all right|normal|enough|acceptable|reasonable|good)\b|\bcan i (?:safely )?(?:leave|expose|open|keep|put|run|just)\b"
         r"|\b(?:safe|ok|okay|fine|alright) (?:to|if|like that)\b|\benough\b|\bsuffi\w+\b|\bnot (?:dangerous|bad|a problem|risky)\b|\b(?:ok|normal|safe) ?\?|\b(?:laisser|exposer|garder) [^.?!]{0,40}\bok\b")
 BAD = (r"\bgraves?\b|\bdangere\w+|\brisque\w*\b|\binquiet\w*|\b(?:un|le|pose|poser|aucun|de) (?:probleme|souci)\b|\bfaut-il (?:le |la |l'|les )?(?:fermer|bloquer|couper|cacher|proteger)\b|\b(?:dois-je|je dois|faut que je|il faut)\b[^.?!]{0,20}\b(?:fermer|bloquer|couper|cacher|proteger|m'inquieter)\b"
-       r"|\bdanger\w*\b|\brisk\w*\b|\bbad\b|\bworr\w+|\ba problem\b|\bshould i (?:close|block|hide|worry|protect|shut)\b|\bunsafe\b|\binsecure\b|\bserious\b")
+       r"|\bca craint\b|\bcraignos\b|\bc.est chaud\b|\bdanger\w*\b|\brisk\w*\b|\bsketchy\b|\bdodgy\b|\bbad\b|\bworr\w+|\ba problem\b|\bshould i (?:close|block|hide|worry|protect|shut)\b|\bunsafe\b|\binsecure\b|\bserious\b")
 ASKED = r"\?|\best-ce\b|\bis it\b|\bis this\b|\bshould i\b|\bcan i\b|\bdois-je\b|\bpuis-je\b|\bpeut-on\b|\bfaut-il\b|\bc'est (?:grave|dangereux|risque|ok|bon|normal|sur|safe)\b|\bca (?:passe|craint)\b"
 NOT_THIS = r"\b(?:pourquoi|why|comment|how|c'est quoi|qu'est-ce que|what is|what are|difference|lequel|which|versions?|cve|vulnerab\w+|failles?|exploits?|quel(?:le)?s?\b[^.?!]{0,30}\b(?:risques?|problemes?|soucis?)|what(?:'s| is| are)\b[^.?!]{0,30}\b(?:risks?|problems?|wrong))\b|\bv?\d+\.\d+(?:p\d+)?\b(?!\.)"
 
@@ -21,8 +21,13 @@ RISK = {"critical": ("critique", "critical"), "high": ("élevé", "high"), "medi
 PLACE = {"internet": ("depuis Internet", "from the internet"), "lan": ("sur un réseau local", "on a local network"), "vpn": ("derrière un VPN ou un tunnel", "behind a VPN or a tunnel"), "local": ("en local seulement", "on the machine only")}
 
 
+ALLOWED = r"\b(?:can|may|could) (?:i|we)\b|\bpuis-je\b|\bpeut-on\b|\b(?:est-ce que )?(?:je peux|on peut)\b|\bsafe to\b|\bok to\b"
+
+
 def turned(f):
     """"fine", "bad" or "": which way the question is turned."""
+    if (m := re.search(ALLOWED, f)) and not re.search(r"\b(?:worry|m'inquieter|fermer|close|block|bloquer|savoir|know|voir|see)\b", f[m.end():]):
+        return "fine"  # "can I risk leaving it open?": what is asked is a permission, whatever words follow
     good = [m.start() for m in re.finditer(FINE, f)]
     bad = [m.start() for m in re.finditer(BAD, f) if not re.search(r"\b(?:pas|sans|not|aucun|no) (?:de |un |a |very |si |vraiment )?$", f[:m.start()])]
     if not good and not bad:
@@ -33,6 +38,11 @@ def turned(f):
 def asks(question, subject):
     f = fold(question)
     return bool(subject.services and len(f) < 320 and re.search(ASKED, f) and not re.search(NOT_THIS, f) and turned(f))
+
+
+def _places(subject):
+    """The service and its place, for each: two services of one message may not be in the same one."""
+    return [(s, subject.place_of(s)) for s in subject.services if s.entry is not None][:3]
 
 
 def of(entry, place, guards):
@@ -90,20 +100,20 @@ def lines(subject, question, lang):
     """[(text, origin, basis)] of the verdict on each service named, or None when the dictionary knows none."""
     fr, k = lang == "fr", 0 if lang == "fr" else 1
     way = turned(fold(question))
-    known = [s for s in subject.services if s.entry is not None][:3]
+    known = _places(subject)
     if not known:
         return None
     out = []
     several = len(known) > 1
-    for s in known:
+    for s, place in known:
         e, name = s.entry, s.name(lang)
         if not re.search(r"\d", name) and s.said_port and s.port != s.usual:
             name += f" (port {s.port})"
         head = f"**{name}** — " if several else ""
-        if subject.place:
-            st = of(e, subject.place, subject.guards)
+        if place:
+            st = of(e, place, subject.guards)
             said = f"{head}**{OPENING[(st, way)][k]}** : " if fr else f"{head}**{OPENING[(st, way)][k]}**: "
-            out.append((said + _state(st, name, subject.place, e, subject.guards, fr), "INFERRED", e["ID"]))
+            out.append((said + _state(st, name, place, e, subject.guards, fr), "INFERRED", e["ID"]))
         else:  # nobody said from where: the answer depends on it, so both are given
             net, lan = of(e, "internet", subject.guards), of(e, "lan", subject.guards)
             said = "**Ça dépend d'où il est joignable.**" if fr else "**It depends on where it can be reached from.**"
@@ -114,7 +124,7 @@ def lines(subject, question, lang):
             risk = RISK[e["Risk"]][k]
             both = (f"- Depuis Internet : {net_fr} (risque {risk}).\n- Sur ton réseau local : {lan_fr}." if fr else f"- From the internet: {net_en} ({risk} risk).\n- On your local network: {lan_en}.")
             out.append((f"{head}{said}\n{both}", "INFERRED", e["ID"]))
-        worst = of(e, subject.place or "internet", subject.guards)
+        worst = of(e, place or "internet", subject.guards)
         if worst != "yes":
             out.append(((("Pourquoi : " if fr else "Why: ") + e["Why"]["FR" if fr else "EN"]), "RETRIEVED_FACT", e["ID"]))
             hint = (e.get("Hint") or {}).get("FR" if fr else "EN")

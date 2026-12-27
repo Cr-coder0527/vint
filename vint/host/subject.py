@@ -31,11 +31,28 @@ GUARDS = {  # what the user says already protects the service
 }
 # words of the dictionary's names that name something else in a sentence
 NOT_NAMES = {"web", "server", "serveur", "api", "game", "source", "mail", "http server", "secure", "files", "remote", "consul", "vault", "nomad", "rust", "spegel", "agent", "proxy", "socks", "monitoring", "service", "database", "base de donnees",
+             "tcp", "udp", "tls", "ssl", "domain", "www", "submission", "submissions", "ordonnanceur", "oracle",
              "windows", "tunnel", "vpn", "ai", "ia", "node", "queue", "cluster", "printer", "imprimante", "camera", "routeur", "router", "smart home", "caddy", "courier"}
 KNOWN_AS = {"docker": "docker-api", "postgres": "postgresql", "mongo": "mongodb", "mosquitto": "mqtt", "samba": "smb", "bureau a distance": "rdp", "remote desktop": "rdp", "sql server": "mssql", "k8s": "kube-apiserver", "kubernetes": "kube-apiserver",
             "elastic": "elasticsearch", "apache2": "apache", "httpd": "apache", "sshd": "ssh", "wireguard": "wireguard", "openvpn": "openvpn", "maria db": "mariadb", "open webui": "open-webui", "home page": "http"}
 PORT = re.compile(r"\b(?:ports?|port n[o°]?)\s*(?:tcp|udp)?\s*(?:n[o°]\s*)?(\d{1,5})\b|(?<![\d.:/])(\d{1,5})\s*/\s*(tcp|udp)\b|(?:(?<=[a-z\]])|(?<=\.\d)|(?<=\.\d\d)|(?<=\.\d\d\d)):(\d{2,5})\b"
                   r"|\b(?:le|du|au|mon|son|the|my)\s+(\d{2,5})\b(?!\s*(?:%|euros?|h\b|heures?|hours?|jours?|days?|ans?|years?|go\b|gb\b|mo\b|mb\b|ko\b|kb\b|ghz|mhz|g\b|metres?|m\b|personnes|people|machines|clients|postes|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b)")
+
+
+# "debian 12", "windows 11", "ubuntu 24.04 lts": a system, never a port
+VERSIONED = re.compile(r"\b(debian|ubuntu|windows(?: server)?|win|centos(?: stream)?|rhel|red ?hat|fedora|alma(?:linux)?|rocky(?: linux)?|mac ?os|proxmox(?: ve)?|raspbian|mint|opensuse|alpine|python|php|java)( ?\d+(?:\.\d+)*(?: lts)?)(?![\d/])")
+# what is denied right before a word: "pas derrière un VPN", "sans mot de passe", "not behind a VPN"
+DENIED = re.compile(r"\b(?:pas|sans|aucune?|jamais|plus|not|no|without|never|isn't|aren't)(?: (?:de|d'|du|un|une|le|la|encore|vraiment|any|a|an|the|yet|really|protege|protected))*\s*$")
+
+
+def without_versions(f):
+    """The text with the number of its operating system blanked, at the same length: positions stay right."""
+    return VERSIONED.sub(lambda m: m.group(1) + " " * len(m.group(2)), f)
+
+
+def said(pattern, f):
+    """Whether a text says something, and not that it is not so."""
+    return any(not DENIED.search(f[:m.start()]) for m in re.finditer(pattern, f))
 
 
 @dataclass
@@ -46,6 +63,7 @@ class Service:
     entry: dict = None  # its card in the dictionary; None for a port nothing known uses
     said_port: bool = False
     pos: int = 0
+    told: bool = False  # its port was said earlier in the conversation
 
     def name(self, lang="fr"):
         if self.entry is None:
@@ -64,6 +82,10 @@ class Subject:
     guards: set = field(default_factory=set)
     system: str = ""
     earlier: bool = False  # the services come from an earlier message
+    places: dict = field(default_factory=dict)  # position of a service: its own place, when the message says several
+
+    def place_of(self, service):
+        return self.places.get(service.pos, self.place) if self.place or any(self.places.values()) else ""
 
     @property
     def one(self):
@@ -111,8 +133,16 @@ def by_port(port, proto="tcp"):
     return None
 
 
+def without_names(f):
+    """A text without the names of the services it holds."""
+    for name, _ in _names():
+        f = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", " ", f)
+    return f
+
+
 def ports(f):
     """[(port, proto or "", position)] a message calls ports, in order."""
+    f = without_versions(f)
     out = []
     for m in PORT.finditer(f):
         p = next((int(g) for g in (m.group(1), m.group(2), m.group(4), m.group(5)) if g), 0)
@@ -146,7 +176,8 @@ def services(text):
     for p, proto, pos in said:
         owner = next((s for s in found if s.entry and p in (s.entry["Ports"] or []) + (s.entry["UDP"] or [])), None)
         if owner is None and len(found) == 1 and len(said) == 1:
-            owner = found[0]  # "ssh sur le port 2222"
+            a, b = sorted((found[0].pos, pos))
+            owner = None if re.search(r",|;|\b(?:et|and|ou|or|puis|then|mais|but)\b", f[a:b]) else found[0]  # "ssh sur le port 2222", not "grafana et le port 25565"
         if owner is not None:
             owner.port, owner.said_port = p, True
             owner.proto = proto or ("udp" if owner.entry and p in (owner.entry["UDP"] or []) and p not in (owner.entry["Ports"] or []) else owner.proto)
@@ -157,31 +188,56 @@ def services(text):
 
 
 def place(f):
-    return next((k for k, p in PLACES if re.search(p, f)), "")
+    return next((k for k, p in PLACES if said(p, f)), "")
+
+
+def guards(f):
+    return {k for k, p in GUARDS.items() if said(p, f)}
 
 
 def system(f):
     return next((k for k, p in SYSTEMS if re.search(p, f)), "")
 
 
-def read(question, history=(), inherit=True):
-    """The Subject of a message; what it leaves out is taken from the user's last messages."""
+def places(question, found, whole):
+    """The place of each service, by its position: "redis derrière un VPN et mysql ouvert sur Internet" says two
+    things of two services. One place in the message is said of all of them."""
     f = fold(question)
-    s = Subject(services(question), place(f), {k for k, p in GUARDS.items() if re.search(p, f)}, system(f))
+    parts, at = [], 0
+    for m in re.finditer(r"[,;]| (?:et|and|mais|but|while|alors que|tandis que|contrairement a) ", f):
+        parts.append((at, m.start()))
+        at = m.end()
+    parts.append((at, len(f)))
+    said_in = [(a, b, place(f[a:b])) for a, b in parts]
+    if len({x for _, _, x in said_in if x}) < 2:
+        return {s.pos: whole for s in found}
+    return {s.pos: next((x for a, b, x in said_in if a <= s.pos < b), "") for s in found}
+
+
+def read(question, history=(), inherit=True):
+    """The Subject of a message; what it leaves out is taken from the user's last messages, the latest first: "it is
+    open to the internet now" takes the place of an earlier "behind a VPN"."""
+    f = fold(question)
+    s = Subject(services(question), place(f), guards(f), system(f))
+    s.places = places(question, s.services, s.place)
     if not inherit or not history:
         return s
     from vint.provenance import user_turns
+    named = bool(s.services)
     for told in reversed(user_turns([t for t in history if not (isinstance(t, dict) and t.get("memory"))])[-LOOK_BACK:]):
         ft = fold(told)
-        if not s.system:
-            s.system = system(ft)
-        if s.services and not s.earlier:
+        s.system = s.system or system(ft)
+        before = services(told)
+        for x in s.services:  # "i use ssh on port 2222", said earlier: its port from now on
+            if not x.said_port and x.entry is not None and (y := next((y for y in before if y.id == x.id and y.said_port), None)):
+                x.port, x.proto, x.told = y.port, y.proto, True
+        if named or s.services:
             continue
-        if not s.services:
-            s.services = services(told)
-            s.earlier = bool(s.services)
-            if s.services and not s.place:
-                s.place = place(ft)
-            if s.services:
-                s.guards |= {k for k, p in GUARDS.items() if re.search(p, ft)}
+        s.place = s.place or place(ft)
+        s.guards |= guards(ft)
+        if before:
+            s.services, s.earlier = before, True
+            s.places = places(told, before, s.place)
+            if any(v != s.place for v in s.places.values()) and place(f):
+                s.places = {k: s.place for k in s.places}
     return s

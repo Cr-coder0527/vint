@@ -273,10 +273,15 @@ def split_claims(text):
 NEAR = 0.5  # the share of a claim that one place of the source (two sentences in a row) has to say
 
 
+def _places(passage_text):
+    """The sentences, the lines and the cells of a passage, in order."""
+    return [x.strip() for x in re.split(r"\n|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«\"(])|\s\|\s", passage_text or "") if len(x.strip()) >= 8][:400]
+
+
 def proof_in(claim, passage_text, passage_title="", given=frozenset()):
     """(share, excerpt): the two sentences in a row of a passage that say the most of a claim, or the one line of a
     card. The title counts for the terms (an article is about its title), never for the excerpt."""
-    lines = [x.strip() for x in re.split(r"\n|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«\"(])|\s\|\s", passage_text or "") if len(x.strip()) >= 8][:400]
+    lines = _places(passage_text)
     best, where = 0.0, ""
     for i, line in enumerate(lines):
         for part in (line, " ".join(lines[i:i + 2])):
@@ -320,7 +325,7 @@ def _denied(claim, passage_text):
     said = words(claim)
     if len(said) < 2:
         return False
-    near = [s for s in sentences(passage_text) if len(said & words(s)) * 3 >= len(said) * 2]
+    near = [s for s in _places(passage_text) if len(said & words(s)) * 3 >= len(said) * 2]
     return bool(near) and all(DENIES.search(re.sub(r"['’]", " ", fold(s))) for s in near)
 
 

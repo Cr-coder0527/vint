@@ -33,12 +33,14 @@ GENERAL = r"\b(?:pourquoi|why|comment (?:fonctionne|marche)|how does|difference|
 def kind(question):
     """"ahead", "person", "secret", "state", "other" (a third party's state) or "" for a question that can be answered."""
     f = fold(question)
-    if len(f) > 260 or "\n" in question.strip() or re.search(GENERAL, f) or re.search(GIVEN, f):
+    if len(f) > 260 or "\n" in question.strip() or re.search(GENERAL, f):
+        return ""
+    if re.search(WHO, f):
+        return "person"
+    if re.search(GIVEN, f):
         return ""
     if re.search(QUANTITY, f) and re.search(EVENT, f) and (re.search(AHEAD, f) or re.search(WILL, f)) or re.search(r"\best-ce que\b|\bwill\b|\bva(?:is|s)?-(?:t-)?(?:il|elle|je)\b", f) and re.search(EVENT, f) and (re.search(AHEAD, f) and re.search(WILL, f)):
         return "ahead"
-    if re.search(WHO, f):
-        return "person"
     if re.search(PRIVATE, f) and re.search(SECRET, f):
         return "secret"
     if re.search(OTHER, f) and re.search(DOWN, f) and re.search(NOW + r"|\best[- ]?(?:il|elle|ce que)?\b[^.?!]{0,30}\ben panne\b|\bis\b[^.?!]{0,30}\bdown\b", f) and not re.search(r"\bmon (?:site|serveur|service)\b|\bmy (?:site|server|service|website)\b|\bje\b|\bi\b", f):
