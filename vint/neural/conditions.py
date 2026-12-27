@@ -41,15 +41,37 @@ def published(answer):
     return [((m.group(1) + ":" if m.group(1) else "") + f"{m.group(2)}:{m.group(3)}", bool(m.group(1) and re.fullmatch(LOOPBACK + r"|127\.[\d.]+", m.group(1))), m.group(2), m.group(3), m.group(4) or "") for m in MAPPING.finditer(answer)]
 
 
+def _asked(question, history):
+    """(the words of the user, whether only this machine is to get in, (port of the machine, port of the container) or None)"""
+    said = fold(" . ".join([str(t["user"]) for t in history if isinstance(t, dict) and "user" in t][-4:] + [question])).replace("’", "'")
+    inside, outside = re.findall(INSIDE, said), re.findall(OUTSIDE, said)
+    right = (outside[0], inside[0]) if len(set(inside)) == 1 and len(set(outside)) == 1 and inside[0] != outside[0] else None
+    return said, any(not EASE.search(m.group(0)) for m in re.finditer(HERE, said)), right
+
+
+SERVES = r"\b(?:docker|podman|compose|conteneurs?|containers?|kubectl|kubernetes|http\.server|(?:petit )?serveur (?:web|http|de fichiers)|(?:web|http|file) server|publie\w*|publish\w*|heberg\w*|host(?:ing)?|serve[srz]?|servir|partag\w+|share)\b"
+
+
+def told(question, history, lang="fr"):
+    """What the model has to know before it writes, when the user set a condition its usual command does not meet:
+    how these programs listen by default (docs.docker.com/engine/network/port-publishing, docs.python.org http.server)."""
+    fr = lang == "fr"
+    said, local, right = _asked(question, history)
+    out = []
+    if local and re.search(SERVES, said):
+        out.append("Seule cette machine doit y accéder. Par défaut, un port publié par Docker (`-p A:B`, ou `ports:` dans un fichier compose) et la plupart des serveurs écoutent sur toutes les adresses : tout le réseau y entre. Il faut écrire l'adresse : `127.0.0.1:A:B` pour Docker, `--bind 127.0.0.1` ou l'option équivalente pour un serveur." if fr else
+                   "Only this machine may reach it. By default a port published by Docker (`-p A:B`, or `ports:` in a compose file) and most servers listen on every address: the whole network gets in. The address has to be written: `127.0.0.1:A:B` for Docker, `--bind 127.0.0.1` or the like for a server.")
+    if right:
+        out.append(f"L'ordre est MACHINE:CONTENEUR, donc ici `{right[0]}:{right[1]}`." if fr else f"The order is MACHINE:CONTAINER, so here `{right[0]}:{right[1]}`.")
+    return out
+
+
 def broken(question, history, answer, lang="fr"):
     """What the commands of `answer` do against the conditions said in the conversation, in words; [] when nothing."""
     fr = lang == "fr"
-    said = fold(" . ".join([str(t["user"]) for t in history if isinstance(t, dict) and "user" in t][-4:] + [question])).replace("’", "'")
-    out = []
-    ports = published(answer)
-    inside, outside = re.findall(INSIDE, said), re.findall(OUTSIDE, said)
-    right = (outside[0], inside[0]) if len(set(inside)) == 1 and len(set(outside)) == 1 and inside[0] != outside[0] else None
-    if any(not EASE.search(m.group(0)) for m in re.finditer(HERE, said)):
+    said, local_only, right = _asked(question, history)
+    out, ports = [], published(answer)
+    if local_only:
         here = {(host, kind) for _, local, host, _, kind in ports if local}  # written both ways: the answer explains the difference
         for text, local, host, to, kind in ports:
             if not local and (host, kind) not in here:

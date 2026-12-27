@@ -124,8 +124,11 @@ def decide(tries, history, question, profile, level, lang, spec, seconds, resear
         data = _first_card(best.segs) or (research.digest(lang, web=False) if research and research.facts else "")
         segs = [s for s in segs if "text" not in s] + [{"text": CANNOT_CONFIRM[lang]}] + ([{"text": VERIFIED_DATA[lang].format(data=data)}] if data else [])
     elif against:
-        status = "unconfirmed"
-        segs.append({"text": NOTE_CONTRADICTED[lang].format(items="; ".join(against[:3]))})
+        status, unmet = "unconfirmed", getattr(best, "broken", None) or []
+        if unmet:  # read before the command, not after it
+            segs.insert(next(i for i, s in enumerate(segs) if "text" in s), {"text": ("**Attention, la commande proposée ne fait pas ce que tu demandes :** " if lang == "fr" else "**Careful, the command below does not do what you ask:** ") + "; ".join(unmet) + "."})
+        if left := [x for x in against if x not in unmet]:
+            segs.append({"text": NOTE_CONTRADICTED[lang].format(items="; ".join(left[:3]))})
     elif GIVES_UP.search(re.sub(r"['’]", " ", fold(words(best)))):
         status = "cannot_confirm"  # it declines, in its own words
     elif verified(best, evidence):

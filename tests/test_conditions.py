@@ -1,4 +1,6 @@
 """The commands of an answer against the conditions the user set (vint/neural/conditions.py)."""
+import types
+
 import pytest
 
 from vint.neural.conditions import broken
@@ -61,3 +63,26 @@ def test_a_complaint_is_not_a_condition(q, local):
     ("Je n'ai rien trouvé dans les documents fournis. Essaie `ss -ltnp`.", "Essaie `ss -ltnp`.")])
 def test_what_a_remark_on_the_documents_holds_for_the_user_stays(text, kept):
     assert " ".join(without_documents(text).split()) == (kept or text)
+
+
+def test_the_model_knows_the_condition_before_it_writes():
+    from vint.neural.conditions import told
+    said = told(DOCKER, [], "fr")
+    assert "127.0.0.1:A:B" in said[0] and told(HOST, [], "en")[1].endswith("`8080:80`.")
+    assert not told("publie mon conteneur docker sur le port 8080 pour tout le réseau", []) and not told("à quoi sert un NAS ?", [])
+    assert not told("je veux que seul mon pc puisse joindre l'imprimante", [])
+
+
+def test_a_command_that_misses_the_condition_is_announced_first():
+    from vint import reasoning, verify
+    from vint.neural import decide
+    from vint.tools import Tools
+    text = "Lance :\n```bash\ndocker run -p 3000:8080 image\n```\nPuis ouvre http://localhost:3000."
+    segs = [{"text": text}]
+    t = reasoning.Try(segs, "", 0.0, 1.0, verify.check(DOCKER, segs, Tools("fr"), "", False), 1.0, 10, 0, 0.7, {})
+    t.broken = broken(DOCKER, [], text)
+    r = decide.decide([t], [], DOCKER, types.SimpleNamespace(id="astral"), "medium", "fr", {}, 1.0, None, 0)
+    shown = "\n".join(s["text"] for s in r.segs if "text" in s)
+    assert shown.startswith("**Attention, la commande proposée") and "127.0.0.1:3000:8080" in shown.split("```")[0] and "localhost" not in shown.split("```")[-1].split("Puis")[0]
+    assert r.status == "unconfirmed" and "introuvable : lien" not in shown
+

@@ -46,7 +46,9 @@ Vint is not released: these are the states of the code.
   and then showed how. An answer takes about twenty seconds instead of ten.
 - The commands it writes are read against what you asked: "only on this
   machine" sends back `-p 3000:8080` or a web server open to the network.
-  Each published port is read by itself, in a compose file too.
+  Each published port is read by itself, in a compose file too. The model is
+  told beforehand how such a program listens; when its command still does not do
+  what you ask, the answer starts with that.
 - It helps with everyday computing (phones, applications, backups), and says
   hello like anyone would. Networks and security stay its field.
 - The time limit of a profile holds for the whole answer, and Auto gives the

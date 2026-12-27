@@ -9,7 +9,7 @@ import re
 import time
 from types import SimpleNamespace
 
-from vint.neural import registry
+from vint.neural import conditions, registry
 from vint.neural.client import client
 from vint.verify import switch_port
 
@@ -302,7 +302,8 @@ class OpenBrain:
         if documents:
             asked = DOCS.format(question=question, passages="\n".join(f"[{n}] {d.label}{' — ' + d.section if d.section else ''}\n{t}" for n, d, t in documents))
         room = int(self.c.context * CHARS_PER_TOKEN) - len(SYSTEM) - len(asked) - int((ANSWER_TOKENS + think) * CHARS_PER_TOKEN) - 9000
-        messages = [{"role": "system", "content": SYSTEM.format(language="French" if fr else "English", tone=(", with \"vous\"" if polite(question, history) else ", with \"tu\"") if fr else "")}]
+        messages = [{"role": "system", "content": SYSTEM.format(language="French" if fr else "English", tone=(", with \"vous\"" if polite(question, history) else ", with \"tu\"") if fr else "")
+                     + "".join(f"\n- {x}" for x in conditions.told(question, history, tools.lang))}]
         messages += past(history, max(2000, room)) + [{"role": "user", "content": asked}]
         specs = TOOLS + ([SCAN] if tools.allow else [])
         style = self.engine_info.sampling["think" if think else "direct"]
