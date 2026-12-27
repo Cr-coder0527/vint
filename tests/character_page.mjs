@@ -26,7 +26,7 @@ check("its paws hang over the edge, above the text", e.over && e.free, e);
 let s = await now();
 check("at home it sits on the input and waits", s.pose === "idle" && !s.spoken && await p.run(() => !!document.querySelector("#homeSlot #vint")), s);
 await ask("combien d'hôtes dans un /26 ?");
-e = await edge();
+for (let k = 0; k < 20 && !(e = await edge()).over; k++) await sleep(150);  // it glides there: longer on a busy machine
 check("in a conversation too", e.over && e.free, e);
 s = await now();
 check("computed twice: sure, beside the answer too", s.pose === "sure" && s.face === "sure" && /recalculé/.test(s.says), s);
@@ -37,6 +37,18 @@ await ask("Combien de personnes sont connectées à mon serveur en ce moment ?")
 s = await now();
 check("what it cannot see: empty dots", s.pose === "unknown" && s.face === "unknown", s);
 check("the earlier answers keep their own face", await p.run(() => [...document.querySelectorAll(".msg.assistant .a-head .who svg")].map(x => x.dataset.v).join()) === "sure,warn,unknown");
+
+// a long answer is read from its first line: that is where the warning is
+await p.send("Emulation.setDeviceMetricsOverride", {width: 1280, height: 640, deviceScaleFactor: 1, mobile: false});
+const place = () => p.run(() => { const v = $("threadView").getBoundingClientRect(), q = [...document.querySelectorAll(".msg.user")].at(-1).getBoundingClientRect(), a = document.querySelector(".msg.assistant:last-child"), bold = [...a.querySelectorAll("strong")].find(x => x.offsetParent), one = bold.getBoundingClientRect();
+  return {question: q.top - v.top, first: one.top - v.top, room: $("composer").getBoundingClientRect().top - v.top, left: $("threadView").scrollHeight - $("threadView").scrollTop - v.height, word: bold.textContent}; });
+await ask("je veux bloquer le port 22 avec ufw"); await sleep(700);
+let at = await place();
+check("a long answer shows its beginning, the question above it", /^Attention/.test(at.word) && at.question >= 0 && at.first > at.question && at.first < at.room && at.left > 40, at);
+await ask("combien d'hôtes dans un /26 ?"); await sleep(700);
+at = await place();
+check("a short one is shown whole, at the bottom", at.left < 2 && at.first < at.room, at);
+await p.send("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
 
 // ------------------------------------------------------------------ the proof of each sentence
 await p.run(() => {

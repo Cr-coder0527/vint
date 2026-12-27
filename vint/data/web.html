@@ -1926,6 +1926,16 @@ const scroller = $("threadView");
 const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
 let stick = true;
 function scrollDown(force) { if (force || stick) scroller.scrollTop = scroller.scrollHeight; }
+// an answer longer than the view is read from its first line (that is where a warning is), unless the user scrolled away
+function fromStart(followed) {
+  const all = $("thread").querySelectorAll(".msg"), a = all[all.length - 1], q = all[all.length - 2];
+  if (!followed || !a || !q) return;
+  const view = scroller.getBoundingClientRect(), end = a.lastElementChild || a, below = $("composer").getBoundingClientRect().top - view.top;
+  const first = q.offsetHeight < view.height * .25 ? q : a, top = first.getBoundingClientRect().top - view.top;
+  if (end.getBoundingClientRect().bottom - view.top - top <= below - 24) return;  // all of it fits
+  stick = false;
+  scroller.scrollTo({top: scroller.scrollTop + top - 20, behavior: document.documentElement.dataset.motion === "reduce" ? "auto" : "smooth"});
+}
 scroller.addEventListener("scroll", () => { stick = nearBottom(); $("toBottom").classList.toggle("show", !stick && view === "thread"); $("topbar").classList.toggle("scrolled", scroller.scrollTop > 4); });
 $("toBottom").onclick = () => { stick = true; scroller.scrollTo({top: scroller.scrollHeight, behavior: document.documentElement.dataset.motion === "reduce" ? "auto" : "smooth"}); };
 
@@ -2576,7 +2586,7 @@ async function ask(question, c) {
   c.updated = Date.now();
   refineTitle(c);
   save(); setSend();
-  if (current === c.id && view === "thread") renderThread(true);
+  if (current === c.id && view === "thread") { const followed = stick; renderThread(true); scrollDown(false); fromStart(followed); }
   renderList(); renderTitle();
   if (current === c.id && stick) scrollDown(true);
 }
