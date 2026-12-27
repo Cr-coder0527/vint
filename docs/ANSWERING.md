@@ -1,7 +1,7 @@
 # How Vint answers a question
 
 This page describes the answer pipeline of the model profiles (Spark, Pulse,
-Nova, Astral, Zenith) as of 2026-12-24. The legacy path used by tcpcat
+Nova, Astral, Zenith) as of 2026-12-27. The legacy path used by tcpcat
 (`vint --json --effort max`, `cli.answer` → `deliberate`) is unchanged.
 
 ```
@@ -33,6 +33,13 @@ question ─► understand ─► ambiguity? ─► evidence ─► premises ─
   calculation). A call with an argument from nowhere is not run: asked "1 + 1",
   the model used to write `hosts(128)`.
 - Networks are drawn: see [ATLAS.md](ATLAS.md).
+- **The user's own machine** (`vint/host/`): a firewall request (ufw,
+  firewalld, iptables, nftables) is read with a closed vocabulary. A word it
+  does not know is asked back, never skipped. The rules it writes are tried on
+  a simulated firewall, connection by connection, and one that would close the
+  user's own SSH says so before anything else. What Vint cannot see from where
+  it is (who is connected, what listens now) gets the command that shows it,
+  not a guess.
 
 ## 1. Understanding (`vint/understand.py`)
 
@@ -129,7 +136,8 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
   ties (identical prefilled cards made agreement meaningless).
 - `verified` ("claims backed by sources") needs the subject named, nothing
   contradicted and at least 60 % of the claims backed. Running a tool is not
-  enough.
+  enough. A sentence is proven by one source that says it: two sources that
+  each say half of it do not add up.
 - When no try passes and evidence exists, the answer is **`sourced`**: one
   block per sub-question, made of extracts quoted as they are, each with its
   source, and "not found in my documents" for what is missing. No sentence is
@@ -138,6 +146,21 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
 - `verified` also needs the answer to answer what was asked
   (`claims.answers_question`): an RFC card (title, status, start of the
   abstract) answers "what is", not "how" or "why".
+
+**The open model** (Astral, Zenith; `vint/neural/decide.py`) stops after a try
+that nothing is held against. Its `[n]` marks follow the numbered sources it
+was given: `cited()` renumbers them, lists them under the answer, and removes a
+number that was never given.
+
+## 4 ter. Handing over (`vint/relay.py`)
+
+In `auto` only. Vint's own model answers first; when its answer is not proven
+(`UNPROVEN`), the open model is installed and at least 12 seconds are left, the
+question goes to Astral, at a level that follows the one asked for. Its answer
+is then the one shown, unless it has none, or abstains when the first one had
+extracts of the documents to quote (`better()`). The answer carries where it comes from (`relayed`), the page shows it, and
+`VINT_RELAY=off` turns it off. What the open model is writing is sent as it
+comes (`draft`) and shown as not checked yet; the checked answer replaces it.
 
 ## 4 bis. Asking back and wrong premises
 

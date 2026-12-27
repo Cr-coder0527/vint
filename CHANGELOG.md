@@ -1,0 +1,35 @@
+# Changelog
+
+Vint is not released: these are the states of the code.
+
+## 3.1 (in development)
+
+**It reads better what you ask of your own machine**
+- Firewall requests (ufw, firewalld, iptables, nftables) are read with a
+  closed vocabulary. A word that is not understood is asked back: no command
+  is written on a guess. The rules are tried on a simulated firewall before
+  they are shown, and a request that would close your own SSH says so first.
+- What it cannot see from where it is (who is connected, what is running) it
+  says it cannot see, with the command that shows it.
+
+**It says what is proven**
+- "Verified" now means that a source says the sentence, not that a tool ran.
+  The page shows, sentence by sentence, the source's own words.
+- In Auto, an answer of Vint's own model that nothing proves is handed over to
+  the open model when it is installed, and the page says which one wrote what
+  is shown. Its draft is shown as it is written, marked as
+  not checked yet.
+
+**It knows more**
+- 80 more services (Proxmox, LDAP, NTP, DHCP, Jellyfin, WinBox, Zabbix...),
+  each with the official page that documents its ports.
+
+**It has a face**
+- Vint is a plush cat whose three dots say how sure it is:
+  [docs/CHARACTER.md](docs/CHARACTER.md).
+
+## 3.0
+
+- Astral and Zenith write with an open model, Qwen3.5-9B, run on the machine
+  ([docs/ENGINES.md](docs/ENGINES.md)).
+- Vint Atlas: networks drawn and computed ([docs/ATLAS.md](docs/ATLAS.md)).

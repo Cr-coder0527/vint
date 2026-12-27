@@ -26,8 +26,7 @@ A small language model trained from scratch, that checks what it says<br>against
 
 Vint answers questions about networks, ports, services and the security of
 what a server exposes, in English or French. It runs on your machine: no
-online service, no other model behind it, and the internet stays off unless
-you ask for it.
+online service, and the internet stays off unless you ask for it.
 
 A model this size is often wrong when it answers alone, so Vint never shows
 its first idea as it is. Every answer goes through tools and checks:
@@ -49,10 +48,26 @@ its first idea as it is. Every answer goes through tools and checks:
 
 The whole pipeline is described in [docs/ANSWERING.md](docs/ANSWERING.md).
 
+## What its three dots say
+
+Vint has a face, and it is a gauge: the dots of the logo show how sure the
+answer is. When they are empty, it does not know, and says so.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/character/dots-dark.svg">
+    <img src="assets/character/dots-light.svg" alt="Confirmed: computed twice; Very likely: every fact fits; Likely: backed by sources; Possible: not all checked; Not known: and it says so; Careful: read this first" width="900">
+  </picture>
+</p>
+
+How it is made, and what drives it: [docs/CHARACTER.md](docs/CHARACTER.md).
+
 ## Profiles
 
-Up to 2.1 all five profiles run the same model. They change how it works
-(tries, checks, tools, online sources, time), never what it knows.
+Spark, Pulse and Nova run Vint's own 69M model. Astral and Zenith write with
+an open model, Qwen3.5-9B (Apache-2.0), on your machine too
+([docs/ENGINES.md](docs/ENGINES.md)). The tools, the sources and the checks
+are the same for all five.
 
 | Profile | How it works | Internet |
 |---|---|---|
@@ -62,9 +77,9 @@ Up to 2.1 all five profiles run the same model. They change how it works
 | Astral | more tries and tools | several sources, with `--online` |
 | Zenith | every try, sources cross-checked; abstains when nothing is verified | cross-checks conflicting sources, with `--online` |
 
-In 3.0 (in development), Astral and Zenith write with an open model, Qwen3.5-9B
-(Apache-2.0), run locally; the three others keep Vint's own 69M model. See
-[docs/ENGINES.md](docs/ENGINES.md).
+In `auto`, Vint's own model answers first. When nothing proves its answer and
+the open model is installed, that one takes the question over, and the answer
+says so.
 
 Online lookups send public identifiers only, such as a CVE or RFC number:
 never an address, a host name, a banner, a version or the question itself
@@ -72,8 +87,8 @@ never an address, a host name, a banner, a version or the question itself
 
 ## Measured
 
-Measured on 2026-12-24 on a 16 GB Apple M5, with the current, unreleased
-model, whose fine-tuning text was drafted with an AI assistant: the rebuilt
+Measured on 2026-12-24 (version 2.0) on a 16 GB Apple M5, with the current,
+unreleased model, whose fine-tuning text was drafted with an AI assistant: the rebuilt
 model has to be measured again before any release. The
 questions were written for evaluation and are kept out of training; three of
 them also appear word for word in the fine-tuning data (2 of the 109 turns
