@@ -102,17 +102,35 @@ def check_words(checked, lang="fr"):
     return CHECK_FR.get(checked, checked if not re.search(r"\b(?:the|and|each|every|again|back|checked|computed)\b", checked) else None)
 
 
-def of_status(status, lang="fr", partial=False, checked=True, explained=False):
+def backed(proven, claims, lang="fr"):
+    """What the sources say of a written answer that is not verified: how many of its sentences they back. When they back
+    every one, what is left open is whether the answer is complete, and that is what it says."""
+    many = "s" if proven > 1 else ""
+    if lang == "fr":
+        if not proven:
+            return "aucune phrase appuyée par une source, aucune contredite : c'est le modèle qui parle"
+        rest = "le reste vient du modèle" if proven < claims else "que la réponse soit complète n'est pas démontré"
+        return f"{proven} phrase{many} sur {claims} appuyée{many} par une source, aucune contredite ; {rest}"
+    if not proven:
+        return "no sentence backed by a source, none contradicted: this is the model speaking"
+    rest = "the rest is the model's" if proven < claims else "that the answer is complete is not shown"
+    return f"{proven} sentence{many} out of {claims} backed by a source, none contradicted; {rest}"
+
+
+def of_status(status, lang="fr", partial=False, checked=True, explained=False, proof=None):
     """{"level", "label", "why"} for the status of an answer; None for a status this scale does not know. partial: a
     computed answer of which a part was not computed (an operation not available), which the reason says. checked:
     False for an exercise that was not computed again another way (Solution.checked empty): never "confirmed".
-    explained: a model wrote an explanation beside what was computed, which this level does not cover."""
+    explained: a model wrote an explanation beside what was computed, which this level does not cover. proof: (sentences
+    backed by a source, sentences) of a written answer that is not verified, none being contradicted: the reason counts them."""
     got = STATUS.get(status)
     if got is None:
         return None
     form = isinstance(checked, str) and checked in FORM_ONLY
     level, fr, en = UNCHECKED if status == "calculated" and (not checked or form) else got
     why = fr if lang == "fr" else en
+    if proof and proof[1] and status == "ok":
+        why = backed(*proof, lang)
     said = check_words(checked, lang) if status == "calculated" and isinstance(checked, str) and checked else None
     if said:
         why += (" (contrôle : " if lang == "fr" else " (check: ") + said + ("" if not form else (", la forme seulement" if lang == "fr" else ", the form only")) + ")"

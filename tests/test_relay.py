@@ -170,3 +170,20 @@ def test_the_research_counts_in_the_time_of_the_answer(monkeypatch):
     monkeypatch.setattr(run_family.reasoning, "respond", lambda *a, **k: given.append(k["max_time"]) or result("ok"))
     run_family.answer_once(None, Tools("fr"), [], "Comment fonctionne le DHCP ?", "pulse", max_time=15)
     assert given == [11.0]
+
+
+@pytest.mark.parametrize("question, says", [("t'es qui ?", True), ("T’es quoi en fait ?", True), ("quel modèle tu utilises ?", True), ("tu es basé sur chatgpt ?", True), ("What model are you?", True),
+                                            ("es-tu un robot ?", True), ("merci beaucoup !", False), ("quel modèle OSI tu connais ?", False)])
+def test_asked_who_it_is_vint_says_that_another_model_writes_some_answers(scripted, question, says):
+    asked, script = scripted
+    script["pulse"] = result("chat", "Je suis Vint.")
+    texts = [s["text"] for s in run_family.answer_question(None, Tools("fr"), [], question)[2].segs]
+    assert len(asked) == 1 and texts[0] == "Je suis Vint." and (len(texts) == 2 and "Qwen3.5-9B" in texts[1] if says else len(texts) == 1)
+    script["installed"] = False  # nobody else writes: nothing to say
+    script["pulse"] = result("chat", "Je suis Vint.")
+    assert len(run_family.answer_question(None, Tools("fr"), [], question)[2].segs) == 1
+
+
+def test_who_are_you_is_small_talk():
+    from vint.reasoning import is_chat
+    assert all(is_chat(q) for q in ("t'es qui ?", "quel modèle tu utilises ?", "es-tu une IA ?", "are you ChatGPT?")) and not is_chat("quel modèle OSI tu connais ?")

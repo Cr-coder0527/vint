@@ -68,6 +68,10 @@ def answer_question(brain, tools, history, q, model="auto", level=None, online=F
     choice, analysis, res = answer_once(brain, tools, history, q, model, level, max_time=max_time, memory=memory, **ask)
     lang = res.lang or getattr(tools, "lang", "en") or "en"
     left = None if max_time is None else max_time - (time.perf_counter() - t0)
+    if model in (None, "auto") and res.status == "chat":
+        also = relay.who_else(q, lang)
+        if also:
+            res.segs.append({"text": also})
     if model not in (None, "auto") or mode is not None or not registry.of(choice.profile).own or not relay.due(res, said, left):
         return choice, analysis, res
     then = relay.target()
@@ -147,9 +151,10 @@ def notes_of(res):
 
 def certainty_of(res, lang):
     """How sure an answer is (vint/certainty.py): the level, its words, why."""
-    p = res.problem
+    p, check = res.problem, getattr(res.tries[res.kept], "check", None) if res.tries and res.kept is not None else None
+    proof = (sum(c.proven for c in check.claims), len(check.claims)) if check is not None and not check.counts["contradicted"] else None
     return certainty.of_status(res.status, res.lang or lang, partial=bool(getattr(p, "limits", None)) if p is not None else False,
-                               checked=getattr(p, "checked", "") or "" if p is not None else True, explained=bool(res.knowledge) and bool(res.tries))
+                               checked=getattr(p, "checked", "") or "" if p is not None else True, explained=bool(res.knowledge) and bool(res.tries), proof=proof)
 
 
 def careful_of(res):

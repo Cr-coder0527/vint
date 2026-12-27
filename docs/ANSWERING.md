@@ -81,6 +81,10 @@ RFCs, Wikipedia (fr/en, technical articles) and the domain documentation
   rankings (all terms, the subject alone, titles, base documents), then weights:
   passages that do not name the subject, side documents and obsolete RFCs go
   down; the question's language, authoritative sources and lead sections go up.
+- The article about the subject itself is read first (`rag.articles_for`): the
+  one it is the title of, the one that spells the acronym out, or, for a name
+  with a number no first sentence gives ("Wi-Fi 7"), the one article that
+  speaks of it more than all the others. A comparison reads both.
 - `compose.gather()` collects evidence for the whole question and for each
   sub-question; an aspect is searched in the subject's context (LSP in a
   question on IS-IS is a link state PDU, never an MPLS tunnel).
@@ -135,9 +139,10 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
 - The kept try is the best passing one; agreement between tries only breaks
   ties (identical prefilled cards made agreement meaningless).
 - `verified` ("claims backed by sources") needs the subject named, nothing
-  contradicted and at least 60 % of the claims backed. Running a tool is not
-  enough. A sentence is proven by one source that says it: two sources that
-  each say half of it do not add up.
+  contradicted, two claims out of three proven and none left without a source.
+  Running a tool is not enough. A sentence is proven by one source that says
+  it: two sources that each say half of it do not add up. An answer that is not
+  verified says how many of its sentences a source backs (`certainty.backed`).
 - When no try passes and evidence exists, the answer is **`sourced`**: one
   block per sub-question, made of extracts quoted as they are, each with its
   source, and "not found in my documents" for what is missing. No sentence is

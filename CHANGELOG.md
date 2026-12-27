@@ -20,6 +20,18 @@ Vint is not released: these are the states of the code.
   is shown. Its draft is shown as it is written, marked as
   not checked yet.
 
+**It writes and reads better**
+- The article about the subject is read before the ones that only mention it,
+  whichever words were used ("c'est quoi un commutateur", "wifi 7", "NAT").
+- The open model no longer stammers or cuts words ("généralement
+  généralement", "ce mécan permet"): 85 tokens of its vocabulary are damaged,
+  and they are never written ([docs/ENGINES.md](docs/ENGINES.md)).
+- An acronym means what most articles say it means: SMB is Server Message
+  Block, NAS a network storage; and SSID, CIDR, DSCP or VLSM, which have no
+  article of their own, are read where they are spelled out.
+- An answer the sources do not fully back says how many of its sentences they
+  do back.
+
 **It knows more**
 - 80 more services (Proxmox, LDAP, NTP, DHCP, Jellyfin, WinBox, Zabbix...),
   each with the official page that documents its ports.

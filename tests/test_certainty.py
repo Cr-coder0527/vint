@@ -120,3 +120,13 @@ def test_the_explanation_note_says_checked_only_when_computed_twice(q, once, mon
     text = " ".join(s["text"] for s in res.segs if "text" in s)
     assert ("sans second calcul" in text) is once
     assert ("les calculs qui suivent le sont" in text) is (not once)
+
+
+def test_the_reason_counts_what_the_sources_back():
+    c = certainty.of_status("ok", "fr", proof=(2, 5))
+    assert c["level"] == "possible" and "2 phrases sur 5 appuyées" in c["why"] and "non vérifiée" not in c["why"]
+    assert "1 phrase sur 3 appuyée par" in certainty.of_status("ok", "fr", proof=(1, 3))["why"] and "aucune phrase appuyée" in certainty.of_status("ok", "fr", proof=(0, 3))["why"]
+    assert "2 sentences out of 5 backed" in certainty.of_status("ok", "en", proof=(2, 5))["why"] and certainty.of_status("verified", "fr", proof=(5, 5))["level"] == "likely"
+    assert certainty.of_status("ok", "fr", proof=None)["why"] == certainty.of_status("ok", "fr", proof=(0, 0))["why"]
+    every = certainty.of_status("ok", "fr", proof=(5, 5))["why"]
+    assert "le reste" not in every and "complète" in every and "the rest" not in certainty.of_status("ok", "en", proof=(5, 5))["why"]

@@ -162,7 +162,8 @@ class Result:
 
 
 SMALL_TALK = re.compile(r"^\s*(?:merci|thanks|thank you|thx|salut|bonjour|bonsoir|hello|hi|hey|coucou|yo|bye|au revoir|a plus|bonne (?:nuit|soiree|journee)|good (?:night|morning|evening)|super|cool|parfait|top|genial|great|nice)\b"
-                        r"|\b(?:t'es qui|tu es qui|qui es[- ]tu|c'est qui vint|who are you|what are you|(?:comment )?tu t'appelles|your name|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do|(?:ca|tu) vas? bien|how are you|ca va)\b")
+                        r"|\b(?:t'es qui|tu es qui|qui es[- ]tu|c'est qui vint|who are you|what are you|(?:comment )?tu t'appelles|your name|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do|(?:ca|tu) vas? bien|how are you|ca va"
+                        r"|t'es quoi|tu es quoi|(?:quel|which|what) (?:modele|model|ia|ai|llm) (?:de langue |d'ia |language )?(?:tu|you|es|are|do|est|is|utilises?)|(?:tu es|t'es|es[- ]tu|are you) (?:base|based|chatgpt|gpt|claude|qwen|mistral|gemini|(?:un|une|a|an) (?:robot|bot|ia|ai|humain|human|modele|model)))\b")
 
 
 def is_chat(question):

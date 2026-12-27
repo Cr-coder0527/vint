@@ -6,6 +6,7 @@ the open model takes ten to twenty seconds. So the automatic choice keeps the fi
 passes on what is not. A profile chosen by name is never replaced by another one: only "auto" hands over. Nothing goes
 out of the machine. VINT_RELAY=off turns it off."""
 import os
+import re
 
 from vint import family
 from vint.neural import registry
@@ -73,3 +74,16 @@ def better(first, then):
     """The answer to show. The open model's, unless it has none, or a source says the opposite of it, while the first
     one is made of passages from the documents."""
     return first if then.status == "no_answer" or first.status == "sourced" and (then.status == "cannot_confirm" or contradicted(then)) else then
+
+
+WHO = re.compile(r"\b(?:t'es (?:qui|quoi)|tu es (?:qui|quoi)|qui es[- ]tu|c'est qui vint|who are you|what are you|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do"
+                 r"|(?:quel|which|what) (?:modele|model|ia|ai|llm) (?:de langue |d'ia |language )?(?:tu|you|es|are|do|est|is|utilises?)|(?:tu es|t'es|es[- ]tu|are you) (?:base|based|chatgpt|gpt|claude|qwen|mistral|gemini|(?:un|une|a|an) (?:robot|bot|ia|ai|humain|human|modele|model)))\b")
+WHO_ELSE = {"fr": "Quand rien ne prouve ce que j'écris, je passe la main à un modèle ouvert installé sur cette machine, {title} ; la page le dit à chaque fois. Les calculs, les documents et les vérifications restent les miens.",
+            "en": "When nothing proves what I write, I hand over to an open model installed on this machine, {title}; the page says so each time. The calculations, the documents and the checks stay mine."}
+
+
+def who_else(question, lang):
+    """Asked who or what it is: that another model writes some of the answers, when one is installed here. None otherwise."""
+    from vint.rag import fold
+    then = target() if on() and WHO.search(re.sub(r"’", "'", fold(question))) else None
+    return WHO_ELSE["fr" if lang == "fr" else "en"].format(title=registry.of(then).title) if then else None
