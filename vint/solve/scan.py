@@ -843,6 +843,11 @@ def _declaration(line):
 PORT_ITEM = r"\d{1,5}(?:\s*(?:-|–|à|to)\s*\d{1,5})?(?:/(?:tcp|udp))?"
 PROSE = re.compile(rf"\bports?\s+(?:n°\s*)?(?:de\s+|from\s+)?(?P<list>{PORT_ITEM}(?:\s*(?:,|et|and|&|\+)\s*{PORT_ITEM})*)\s+"
                    rf"(?:(?:est|sont|is|are|was|were|apparait|apparaissent|appears?|shows?)\s+(?:(?:tous|all|comme|as)\s+)?)?(?P<state>{STATE_WORD})(?![\w|-])", re.I)
+# "open ports: 22, 80, 3306": a list under its title. Not "how do I open ports: 22, 80", nor with a firewall named: that is an order
+TITLED = re.compile(rf"(?:^|[.?!;:,]\s+|\b(?:my|the|these|with|found|has|mes|les|ces|avec|trouve)\s+)(?:(?P<state>open)\s+(?:tcp\s+)?ports?|ports?\s+(?:tcp\s+)?(?P<etat>ouverts?))"
+                    rf"(?:\s+(?:on|of|sur|de)\s+[^\d:,;.?!]{{1,40}})?\s*:\s*(?P<list>{PORT_ITEM}(?:\s*(?:,|et|and|&|\+)\s*{PORT_ITEM})+)(?![\w/])", re.I)
+ORDERS = re.compile(r"\s*(?:(?:[,;]|et|and|puis|then|but|mais|please|also|aussi)\s*)+(?:block|close|allow|open|deny|drop|reject|bloque|ferme|ouvre|autorise|interdi|refuse)\w*\b", re.I)
+WALL = re.compile(r"\b(?:ufw|nft\w*|iptables|firewall\w*|pare-?feu\w*|netsh|defender|rules?|regles?)\b", re.I)
 IF = re.compile(r"\b(?:si|if|when|quand|lorsque|whether|suppose|imagine)\b[^.?!]*$", re.I)
 
 
@@ -1044,9 +1049,10 @@ def _lines(text, found, s):
             s.spans.append((a, b))
             continue
         prose = [m for m in PROSE.finditer(l) if not IF.search(l[:m.start()]) and not _asked(l, m)]
+        prose = prose or ([] if WALL.search(l) else [m for m in TITLED.finditer(l) if not ORDERS.match(l, m.end()) and not IF.search(l[:m.start()]) and not _asked(l, m)])
         if prose:
             for m in prose:
-                state, _ = state_of(m.group("state"), False)
+                state, _ = state_of(m.group("state") or m.group("etat"), False)
                 for p in re.findall(PORT_ITEM, m.group("list")):
                     r = RANGE_KEY.match(p)
                     pp = (int(r.group(1)), (r.group(3) or "").lower() or None) if r else _port(p)

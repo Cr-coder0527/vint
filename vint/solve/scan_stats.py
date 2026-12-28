@@ -31,7 +31,7 @@ STAT_WORDS = [
     ("wmean", r"\bmoyenne ponderee\b|\bponder\w*|\bweighted\b"),
     ("range", r"\betendue\b|\bamplitude\b|\bthe range\b(?! of ports?\b)(?!\s+\d)|\brange of (?:the )?(?:values|counts|numbers)\b|"
               r"\becart entre (?:le|la) (?:plus grand|maximum|max|plus haut)\w* et (?:le|la) (?:plus petit|minimum|min|plus bas)\w*"),
-    ("mean", r"\bmoyen\w*|\baverage\b|\bmean\b"),
+    ("mean", r"\bmoyen\w*|\baverage\b|(?<!it )(?<!this )(?<!that )(?<!they )\bmean\b"),  # "what does it mean?" averages nothing
 ]
 SAMPLE = re.compile(r"\bechantillon\w*|\bsample\b|\bcorrigee?s?\b|\bnon biaise\w*|\bunbiased\b|\bn ?- ?1\b|\bbessel\b")
 POPULATION = re.compile(r"\bpopulation\b")

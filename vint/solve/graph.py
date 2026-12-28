@@ -98,6 +98,21 @@ def mask_protocols(text):
     return re.sub(r"\bwi[- ]?fi\b", "wifi", re.sub(r"\bIS[- ]?IS(?:v6)?\b", "ISIS", text, flags=re.I), flags=re.I)
 
 
+ROW = re.compile(rf"(?<![\w-])(?:{DEVICE})(?: ?\d{{1,3}})?(?:\s[-–—]\s(?:{DEVICE})(?: ?\d{{1,3}})?){{2,}}(?![\w-])", re.I)
+
+
+def in_a_row(text):
+    """ "internet - firewall - switch - web server": devices in a row, joined the way "->" joins them. Three at least,
+    every one a device: a dash between two words is more often a dash."""
+    f = fold(text)
+    if len(f) != len(text):
+        return text
+    out = text
+    for m in reversed(list(ROW.finditer(f))):
+        out = out[:m.start()] + re.sub(r"\s[-–—]\s", " -> ", text[m.start():m.end()]) + out[m.end():]
+    return out
+
+
 def protocol_in(f):
     for name, p in (("IS-IS", r"\bis-?is\b"), ("OSPF", r"\bospf(?:v[23])?\b"), ("BGP", r"\b[ie]?bgp\b"), ("EIGRP", r"\beigrp\b"), ("RIP", r"\brip(?:v2|ng)?\b"), ("STATIC", r"\brout(?:age|es?) statiques?\b|\bstatic rout")):
         if re.search(p, f):

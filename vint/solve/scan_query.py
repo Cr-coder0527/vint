@@ -727,7 +727,7 @@ def _read(text, scan, lang, plain=False):
         return Query("best", by, where=where, by=by, measure=measure, order="asc" if least else "desc", hosts=named, text=text, notes=notes)
 
     # an average, a sum
-    if re.search(r"\bmoyen\w*|\baverage|\bmean\b", f):
+    if re.search(r"\bmoyen\w*|\baverage|(?<!it )(?<!this )(?<!that )(?<!they )\bmean\b", f):
         by = "host" if re.search(rf"\b(?:par|per|by|for each|pour chaque|chaque|each)\s+(?:la |le |l')?{HOST_NOUN}\b|{HOST_NOUN}", f) or unit == "host" or len(named) >= 2 else None
         if by is None:
             return Limit(_t(lang, "je ne vois pas de quoi faire la moyenne (par machine ?)", "I cannot tell what to average (per machine?)"))

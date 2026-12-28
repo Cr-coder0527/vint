@@ -339,6 +339,7 @@ def confronted(r, question, history, lang):
 
 def network(question, history, lang, know=""):
     from vint.solve import inventory
+    question = graph.in_a_row(question)
     r = inventory.answer(question, lang)  # a network told as lists, with its addresses: drawn and checked as given
     if r is not None:
         r.reader = "network"
