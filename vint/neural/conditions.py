@@ -41,6 +41,15 @@ def published(answer):
     return [((m.group(1) + ":" if m.group(1) else "") + f"{m.group(2)}:{m.group(3)}", bool(m.group(1) and re.fullmatch(LOOPBACK + r"|127\.[\d.]+", m.group(1))), m.group(2), m.group(3), m.group(4) or "") for m in MAPPING.finditer(answer)]
 
 
+def _inside(answer, at):
+    """Whether the command at this place runs in a container: on a line of docker or of a Dockerfile, or in a compose file."""
+    start = answer.rfind("\n", 0, at) + 1
+    while start > 0 and answer[:start - 1].endswith("\\"):  # a command written over several lines
+        start = answer.rfind("\n", 0, start - 1) + 1
+    line = answer[start:at]
+    return bool(re.search(r"\b(?:docker|podman|kubectl|nerdctl)\b|^\s*(?:CMD|ENTRYPOINT|RUN)\b|^\s*(?:command|entrypoint|args)\s*:|^\s*-\s", line))
+
+
 def _asked(question, history):
     """(the words of the user, whether only this machine is to get in, (port of the machine, port of the container) or None)"""
     said = fold(" . ".join([str(t["user"]) for t in history if isinstance(t, dict) and "user" in t][-4:] + [question])).replace("’", "'")
@@ -80,8 +89,9 @@ def broken(question, history, answer, lang="fr"):
                            f"`{text}` opens it to the whole network, while it is wanted on this machine only: `127.0.0.1:{host}:{to}`")
                 break
         for wide, narrow, write in OPEN_TO_ALL:
-            m = re.search(wide, answer)
-            if m and not out and not re.search(narrow, answer) and not here:
+            # a server started inside a container has to listen everywhere there: what counts is the port published, read above
+            m = next((m for m in re.finditer(wide, answer) if not here or not _inside(answer, m.start())), None)
+            if m and not out and not re.search(narrow, answer):
                 narrower = write.format(m.group(1))
                 out.append(f"`{m.group(0)}` ouvre à tout le réseau, alors que c'est demandé pour cette machine seulement : `{narrower}`" if fr else
                            f"`{m.group(0)}` opens it to the whole network, while it is wanted on this machine only: `{narrower}`")

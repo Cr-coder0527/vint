@@ -28,7 +28,7 @@ TO_SEE = f"(?:{ALLOWED})" + r"(?=[^.?!,;]{0,14}\b(?:savoir|know|voir|see|verifie
 
 def turned(f):
     """"fine", "bad" or "": which way the question is turned."""
-    f = re.sub(TO_SEE, " ", f)
+    f = re.sub(TO_SEE + r"|\bbad (?:gateway|request)\b", " ", f)  # "502 Bad Gateway" is a name, not an opinion
     if (m := re.search(ALLOWED, f)) and not re.search(r"\b(?:worry|m'inquieter|fermer|close|block|bloquer|savoir|know|voir|see)\b", f[m.end():]):
         return "fine"  # "can I risk leaving it open?": what is asked is a permission, whatever words follow
     good = [m.start() for m in re.finditer(FINE, f)]

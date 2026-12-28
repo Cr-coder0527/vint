@@ -15,11 +15,12 @@ from vint.host import ask, wall
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "settings.json")
 ASKS = r"\b(?:comment|how (?:do|to|can|would)|commandes?|commands?|je (?:veux|voudrais|souhaite|dois|cherche a)|i (?:just )?(?:want|need|would like)|peux-tu|tu peux|can you|aide|help|montre|show me|donne|give me|faire pour|procedure|etapes|steps)\b|\bhow\s*\?"
+ORDER = r"^\s*(?:please |s'il te plait |stp )?(?:change|chang(?:er|ez)|move|switch|set|put|pass(?:e|er|ez)|mets|mettre|mettez|deplac(?:e|er|ez)|bascul(?:e|er|ez)|migr(?:e|er|ez|ate)|disable|turn off|forbid|desactiv(?:e|er|ez)|interdi(?:s|re|sez))\b"  # "Move SSH from 22 to 2222"
 WHAT = [
     ("keyonly", r"\b(?:que|uniquement|seulement|only|just) (?:par |avec |des |les |with |by |via )?(?:cles?|keys?)\b|\b(?:desactiv\w+|interdi\w+|enlev\w+|bloqu\w+|disabl\w+|turn off|forbid)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?)\b|\bkey[- ]only\b|\b(?:cles?|keys?) (?:only|uniquement|seulement)\b"),
     ("noroot", r"\b(?:desactiv\w+|interdi\w+|empech\w+|bloqu\w+|disabl\w+|forbid|block|prevent|deny)\b[^.?!]{0,30}\broot\b|\broot login\b|\bconnexion (?:en )?root\b"),
     ("port", r"\b(?:chang\w+|modifi\w+|deplac\w+|remet\w*|repass\w*|reven\w+|chang(?:e|ing)|move|set|run|mettre|passer|utiliser|configur\w+)\b[^.?!]{0,40}\bports?\b|\b(?:autre|different|other|another) port\b"
-             r"|\b(?:chang\w+|deplac\w+|move|switch|mettre|mets|passer|basculer|bouger|migrer)\b[^.?!]{0,30}\b(?:du|de|from) (?:port )?\d{2,5} (?:au|a|vers|to|sur) (?:le )?(?:port )?\d{2,5}\b"),
+             r"|\b(?:chang\w+|deplac\w+|move|switch|mettre|mets|pass(?:e|er|ez)|bascul(?:e|er|ez)|bouge[rz]?|migr(?:e|er|ez|ate))\b[^.?!]{0,30}\b(?:du|de|from) (?:port )?\d{2,5} (?:au|a|vers|to|sur) (?:le )?(?:port )?\d{2,5}\b"),
     ("password", r"\b(?:met\w*|ajout\w+|defini\w+|chang\w+|activ\w+|cre\w+|configur\w+|protege\w* (?:par|avec)|set|add|enable|require|change|put)\b[^.?!]{0,30}\b(?:mots? de passe|mdp|passwords?|authentifi\w+|authentication)\b"),
     ("bind", r"\b(?:ecout\w+|listen\w*|bind\w*|joignable|accessible|repond\w*|reachable)\b[^.?!]{0,40}\b(?:local\w*|localhost|127\.0\.0\.1|loopback|machine)\b|\b(?:bind|lier|limiter|limit|restreindre)\b[^.?!]{0,30}\b(?:localhost|127\.0\.0\.1|loopback)\b"),
 ]
@@ -37,10 +38,14 @@ def entry(service):
     return t.get(service.id) or t.get({"openssh": "ssh", "mqtt-tls": "mqtt"}.get(service.id, "")) or t.get(e.get("Protocol") or "")
 
 
+LEAVE_WALL = (r"\b(?:without|sans|don'?t|do not|ne|n'|pas)\b[^.?!]{0,40}\b(?:firewall\w*|pare-?feu\w*|ufw|nft\w*|iptables)\b"
+              r"|\b(?:firewall\w*|pare-?feu\w*|ufw)\b[^.?!]{0,20}\b(?:alone|tranquille|tel quel|untouched|as is|as it is)\b")
+
+
 def wants(question, subject):
     """(what to set, service, its settings) or None."""
     f = fold(question)
-    if not re.search(ASKS, f) or re.search(NO, f) or subject.system in ("windows", "macos") or re.search(r"\b(?:docker|conteneurs?|containers?|compose|kubernetes|k8s)\b", f):
+    if not (re.search(ASKS, f) or re.search(ORDER, f)) or re.search(NO, f) or subject.system in ("windows", "macos") or re.search(r"\b(?:docker|conteneurs?|containers?|compose|kubernetes|k8s)\b", f):
         return None  # files and commands of a Linux machine: elsewhere they are others
     what = next((k for k, p in WHAT if re.search(p, f)), "")
     s = subject.one
@@ -111,8 +116,8 @@ def sources(question):
     """Who the new port is for: [] for anyone, the addresses and networks said; None when a limit is said and cannot be
     read here ("only from my address", "sauf 192.0.2.9"), or an address whose part in the request is not clear."""
     f = ask.SIX.sub(" ::1 ", fold(question))
-    if "::1" in f or re.search(ask.EXCEPT, f) or re.search(ask.MY_OWN, f):
-        return None
+    if "::1" in f or re.search(ask.EXCEPT, f) or re.search(ask.MY_OWN, f) or re.search(f"{ask.HERE}|{ask.LOCALLY}", f) or re.search(r"127\.0\.0\.1|\b(?:only|seulement|uniquement|exclusivement)\s*[?.!]*$", f):
+        return None  # "localhost only" too: a port let in at the firewall would be open to everyone
     out = []
     for m in ask.ADDRESS.finditer(f):
         try:
@@ -155,7 +160,10 @@ def steps(what, s, known, question, subject, fr):
     values = {"port": target, "address": "127.0.0.1", "file": path}
     if path.startswith("/"):
         out.append(("Garder une copie du réglage actuel :" if fr else "Keep a copy of the current settings:", [f"sudo cp {path} {path}.bak"]))
-    if what == "port" and known.get("remote"):
+    if what == "port" and known.get("remote") and re.search(LEAVE_WALL, f):
+        notes.append(f"Le pare-feu n'est pas touché, comme demandé : s'il ne laisse pas déjà entrer {target}, la nouvelle connexion n'aboutira pas. L'ancien port reste ouvert en attendant." if fr else
+                     f"The firewall is left alone, as asked: if it does not let {target} in already, the new connection will not get through. The old port stays open meanwhile.")
+    elif what == "port" and known.get("remote"):
         t, _ = ask.tool(f, system)  # the firewall the user named, else the usual one
         may = sources(question) or [""]
         p = wall.Policy([wall.Rule(True, target, "tcp", src) for src in may], tool=t)
@@ -173,15 +181,22 @@ def steps(what, s, known, question, subject, fr):
             notes.append(f"`htpasswd` vient du paquet `{_by(system, known['package'])}`." if fr else f"`htpasswd` comes with the package `{_by(system, known['package'])}`.")
     if what == "noroot":
         alone = re.search(r"\b(?:que|seulement|uniquement|only|just)\b[^.?!]{0,20}\broot\b|\bpas d'autre compte\b|\bno other (?:account|user)\b", f)
-        make = ["sudo adduser NAME", f"sudo usermod -aG {'wheel' if system == 'rhel' else 'sudo'} NAME"] + (["sudo rsync -a --chown=NAME:NAME /root/.ssh /home/NAME/"] if alone else [])
+        make = ["sudo adduser NAME", f"sudo usermod -aG {'wheel' if system == 'rhel' else 'sudo'} NAME"] + (["sudo install -d -m 700 -o NAME -g NAME /home/NAME/.ssh", "sudo install -m 600 -o NAME -g NAME /root/.ssh/authorized_keys /home/NAME/.ssh/authorized_keys"] if alone else [])
         if alone:
-            out.append(("**Crée d'abord un autre compte administrateur**, avec tes clés : sans lui, tu ne pourras plus entrer." if fr else "**First create another administrator account**, with your keys: without it you could not get back in.", make))
+            out.append(("**Crée d'abord un autre compte administrateur**, avec les clés publiques qui entrent aujourd'hui (jamais les clés privées de root) : sans lui, tu ne pourras plus entrer." if fr else "**First create another administrator account**, with the public keys that get in today (never root's private keys): without it you could not get back in.", make))
         out.append(("Vérifier qu'un autre compte que root entre et passe administrateur, sinon tu te fermes la porte :" if fr else "Check that an account other than root gets in and can become administrator, or you lock yourself out:", [f"ssh {here}-t NAME@SERVER sudo -v"]))
     if what == "keyonly":
         out.append(("Vérifier d'abord que la connexion par clé marche, sinon tu te fermes la porte :" if fr else "First check that logging in with a key works, or you lock yourself out:", [f"ssh {here}-o PreferredAuthentications=publickey USER@SERVER"]))
     where = f"`{path}`" + (f", {'dans' if fr else 'in'} `{known['section']}`" if known.get("section") else "")
     lines = [x.format(**values) for x in _by(system, known[what])]
-    out.append((f"Mettre dans {where} :" if fr else f"Put in {where}:", lines))
+    both = what == "port" and known.get("remote") and target != old  # SSH answers on the two ports until the new one is known to work
+    if both and old:
+        lines = [x.format(**{**values, "port": old}) for x in _by(system, known[what])] + lines
+        out.append((f"Mettre les deux ports dans {where}, l'ancien et le nouveau, pour ne jamais te fermer la porte :" if fr else f"Put both ports in {where}, the old one and the new one, so that you are never locked out:", lines))
+    else:
+        out.append((f"Mettre dans {where} :" if fr else f"Put in {where}:", lines))
+        if both:
+            notes.append("Laisse la ligne `Port` qui s'y trouve déjà tant que la nouvelle connexion n'a pas marché." if fr else "Leave the `Port` line that is already there until the new connection has worked.")
     if known.get("test"):
         out.append(("Tester le fichier (rien ne s'affiche quand il est bon) :" if fr else "Test the file (nothing is printed when it is right):", [known["test"]]) if s.id in ("ssh", "openssh") else ("Tester le fichier :" if fr else "Test the file:", [known["test"]]))
     go = [f"sudo systemctl {known['restart']} {unit}"]
@@ -201,7 +216,7 @@ def steps(what, s, known, question, subject, fr):
     elif what == "password" and known.get("try"):
         out.append((f"Vérifier que l'accès sans mot de passe est refusé (réponse attendue : `{known['expect']}`) :" if fr else f"Check that access without a password is refused (expected answer: `{known['expect']}`):", [known["try"]]))
     if what == "port" and known.get("remote"):
-        notes.append(f"Quand la nouvelle connexion marche, et seulement là, ferme l'ancien port{f' ({old})' if old else ''} au pare-feu." if fr else f"Once the new connection works, and only then, close the old port{f' ({old})' if old else ''} at the firewall.")
+        notes.append(f"Quand la nouvelle connexion marche, et seulement là, retire l'ancien port{f' ({old})' if old else ''} : sa ligne dans le fichier, le même redémarrage, puis sa règle au pare-feu." if fr else f"Once the new connection works, and only then, take the old port{f' ({old})' if old else ''} away: its line in the file, the same restart, then its rule at the firewall.")
         if target != s.usual:
             notes.append("Changer de port réduit le bruit des robots, pas le risque : la vraie protection est la connexion par clé." if fr else "Another port cuts the bots' noise, not the risk: what protects is logging in with a key.")
     return out, notes, known, target

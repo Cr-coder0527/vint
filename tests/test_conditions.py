@@ -86,3 +86,10 @@ def test_a_command_that_misses_the_condition_is_announced_first():
     assert shown.startswith("**Attention, la commande proposée") and "127.0.0.1:3000:8080" in shown.split("```")[0] and "localhost" not in shown.split("```")[-1].split("Puis")[0]
     assert r.status == "unconfirmed" and "introuvable : lien" not in shown
 
+
+
+def test_a_safe_command_does_not_hide_another_one():
+    q = "Serve both locally only"
+    unsafe = "```bash\ndocker run -p 127.0.0.1:8080:80 nginx\npython3 -m http.server 9000\n```"
+    assert any("http.server 9000" in x for x in broken(q, [], unsafe, "en"))
+    assert not broken(q, [], "```bash\ndocker run -p 127.0.0.1:8080:80 app --host 0.0.0.0\n```", "en")  # inside the container, it has to

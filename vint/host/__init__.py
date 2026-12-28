@@ -114,8 +114,7 @@ def _rules(q, f, subj, history, fr):
     if p.lockout:
         at = p.ssh or 22
         if ask.shuts_ssh(p, at):
-            out.append(((f"**Attention avant de lancer : tu fermes SSH ({at}).** Si tu administres cette machine à distance, tu perds l'accès. Garde un accès direct, ou demande-moi « seulement depuis » ton adresse." if fr else
-                         f"**Before you run this: it closes SSH ({at}).** If you manage this machine remotely, you lose your way in. Keep direct access, or ask me for \"only from\" your address."), "INFERRED"))
+            out.append((_closes_ssh(at, fr), "INFERRED"))
         else:
             out.append(((f"**Attention avant de lancer quoi que ce soit : SSH ({at}) n'est pas dans ta liste.** Si tu administres cette machine à distance, ces règles te coupent l'accès. Ajoute SSH, ou garde un accès direct." if fr else
                          f"**Before you run anything: SSH ({at}) is not in your list.** If you manage this machine remotely, these rules cut you off. Add SSH, or keep direct access."), "INFERRED"))
@@ -168,6 +167,11 @@ def _rules(q, f, subj, history, fr):
     return r
 
 
+def _closes_ssh(at, fr):
+    return (f"**Attention avant de lancer : tu fermes SSH ({at}).** Si tu administres cette machine à distance, tu perds l'accès. Garde un accès direct, ou demande-moi « seulement depuis » ton adresse." if fr else
+            f"**Before you run this: it closes SSH ({at}).** If you manage this machine remotely, you lose your way in. Keep direct access, or ask me for \"only from\" your address.")
+
+
 def _not_sure(u, fr):
     """A firewall request of which one word was not understood: it is named, and no command is given."""
     if u.address:
@@ -188,7 +192,7 @@ def _not_sure(u, fr):
                  "Say it plainly: the ports to open, those to close, and the address allowed in if there is one. For instance: \"allow ssh only from 192.0.2.10, and close port 3306\"."), "INFERRED")]
     r = _solution("guided" if u.here else "clarify", out, method="firewall request")
     r.missing = ["address"] if u.address else ["place"] if u.local else list(u.words) + list(u.no_port)
-    r.data = {"tool": u.tool, "not_understood": u.words}
+    r.data = {"tool": u.tool, "not_understood": u.words, "careful": u.here and any(s.port == 22 or s.id in ("ssh", "openssh") for s in u.local)}
     return r
 
 
@@ -197,10 +201,11 @@ def _locally(u, fr):
     Both are answered, neither opens the port to everyone."""
     lang = "fr" if fr else "en"
     names = " et ".join(dict.fromkeys(s.name(lang) for s in u.local)) if fr else " and ".join(dict.fromkeys(s.name(lang) for s in u.local))
+    ssh = next((s.port for s in u.local if s.proto == "tcp" and (s.port == 22 or s.id in ("ssh", "openssh"))), 0)
     look = _code([f"sudo ss -tulnp | grep -E ':({'|'.join(str(x) for x in sorted({s.port for s in u.local}))}) '"])
     if u.here:
         shut = wall.compile(wall.Policy([wall.Rule(False, s.port, s.proto, "", s.name(lang)) for s in u.local], tool=u.tool))
-        return [((f"**Rien à ouvrir pour {names}** : le pare-feu laisse passer ce qui reste sur la machine. Pour que personne d'autre n'y accède, le port reste fermé aux autres :" if fr else
+        return ([(_closes_ssh(ssh, fr), "INFERRED")] if ssh else []) + [((f"**Rien à ouvrir pour {names}** : le pare-feu laisse passer ce qui reste sur la machine. Pour que personne d'autre n'y accède, le port reste fermé aux autres :" if fr else
                   f"**Nothing to open for {names}**: the firewall lets through what stays on the machine. So that nobody else reaches it, the port stays closed to the others:") + "\n" + _code(shut.split("\n"), "powershell" if u.tool == "windows" else "bash"), "CALCULATED", "vint/host/wall.py"),
                 (("Et vérifie que le service n'écoute que sur `127.0.0.1` :" if fr else "And check that the service listens on `127.0.0.1` only:") + "\n" + look, "RETRIEVED_FACT", "vint/host/look.py")]
     p = wall.Policy([x for s in u.local for x in (wall.Rule(True, s.port, s.proto, wall.EXAMPLE_LAN, s.name(lang)), wall.Rule(False, s.port, s.proto, "", s.name(lang)))], tool=u.tool, assumed_lan=True)
@@ -210,6 +215,8 @@ def _locally(u, fr):
               f"1. **From this machine only**: nothing to open, the firewall lets through what stays on the machine. Check that the service listens on `127.0.0.1` only:") + "\n" + look), "RETRIEVED_FACT", "vint/host/look.py")]
     if u.tool != "windows" and not wall.proved(p, text)[0]:
         out.append(((f"2. **Depuis ton réseau** (`{wall.EXAMPLE_LAN}` est un exemple, mets le tien) :" if fr else f"2. **From your network** (`{wall.EXAMPLE_LAN}` is an example, put your own):") + "\n" + _code(text.split("\n")), "CALCULATED", "vint/host/wall.py"))
+    if ssh:
+        out.append(((f"SSH ({ssh}) en fait partie : si tu administres cette machine depuis l'extérieur, ces règles te coupent l'accès." if fr else f"SSH ({ssh}) is one of them: if you manage this machine from outside, these rules cut you off."), "INFERRED"))
     out.append((("Dans les deux cas, rien n'est ouvert à Internet." if fr else "Either way, nothing is open to the internet."), "INFERRED"))
     return out
 
@@ -303,6 +310,10 @@ def _look(q, f, subj, history, fr):
     k = knowable.kind(q)
     asked_how = re.search(r"\b(?:comment|how|commande|command)\b", f)
     lead = [(knowable.say(k or "state", fr), "UNKNOWN")] if k or not asked_how and v.key not in ("path", "resolve", "rules", "wifi_key") else []
+    s = subj.one
+    if v.key == "listener" and s is not None and s.entry is not None and s.port in (s.entry["Ports"] or []) + (s.entry["UDP"] or []):  # what it is on most machines, before how to see this one
+        name, what = s.name("fr" if fr else "en"), s.entry["What"]["FR" if fr else "EN"]
+        lead = [(f"**Le port {s.port} est d'habitude celui de {name}** : {what}" if fr else f"**Port {s.port} is usually {name}**: {what}", "RETRIEVED_FACT", s.entry["ID"])] + lead
     r = _solution("unseen" if lead else "guided", lead + _show(v, subj, fr), method="look")
     r.data = {"look": v.key, "unseen": k or ("state" if lead else "")}
     return r

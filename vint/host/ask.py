@@ -18,7 +18,7 @@ from vint.host import subject as sub
 TOOLS = [("ufw", r"\bufw\b"), ("firewalld", r"\bfirewalld\b|\bfirewall-cmd\b"), ("nftables", r"\bnft(?:ables)?\b"), ("iptables", r"\biptables\b"),
          ("windows", r"\bpare-?feu (?:de |sous )?windows\b|\bwindows (?:defender|firewall)\b|\bdefender\b|\bnetsh\b|\bpowershell\b|\bnew-netfirewallrule\b")]
 OPEN = (r"\b(?:ouvr\w+|(?:soit|soient|reste|restent) ouverte?s?|autoris\w+|laiss(?!ait)\w+|accept(?:e|er|ez|ing)?|permet\w*|permit\w*|debloqu\w+|unblock\w*|allow(?:ing)?|open(?:ing)?|let(?:ting)?|gard(?:e|er|ez)|keep(?:ing)?)\b"
-        r"|\b(?:seule?s?|only)\b[^.?!,;]{0,45}\b(?:acced\w+|joindre|atteindre|reach|access|connect)\b")
+        r"|\b(?:seule?s?|only)\b(?:[^.?!,;]|\.(?=\d)){0,45}\b(?:acced\w+|joindre|atteindre|reach|access|connect)\b")
 SHUT = r"\b(?:ferm\w+|bloqu\w+|interdi\w+|refus\w+|coup(?:e|er|ez)|clos(?:e|ing)|block(?:ing|ed)?|deny|den(?:ied|ying)|drop(?:ping)?|refuse|reject|shut(?:ting)?)\b"
 LIMIT = r"\b(?:limit(?:e|er|ez|ing)?|restrein\w+|restreign\w+|restrict(?:ing)?|reserv(?:e|er|ez|ing)?)\b"
 VERB = f"(?:{OPEN}|{SHUT}|{LIMIT})"
@@ -29,6 +29,7 @@ EVERYONE = r"\b(?:tout le monde|n'importe (?:qui|ou)|toutes? les? (?:adresses|ip
 ONLY = r"\b(?:seule?s?|seulement|uniquement|juste|exclusivement|only|just|exclusively|nothing but)\b|\b(?:n'|ne )(?:\w+ )?(?:laiss\w+|autoris\w+|accept\w+|gard\w+|ouvr\w+)(?: plus)?(?: (?:passer|entrer|ouverts?))? que\b|\bque\b(?= (?:depuis|a |aux? |pour |par |de(?:puis)? ))"
 NEGATED = r"\b(?:n'|ne )\s?\w+ pas\b|\bne pas\b|\bdo(?:n't| not)\b|\bjamais\b|\bnever\b"
 NO_LONGER = r"\b(?:n'|ne )\s?\w+ plus\b|\bne plus\b|\bno longer\b|\bnot [^.?!,;]{0,20}any ?more\b"  # what is in place is to be undone
+BARE_NO = r"no(?! (?:one|longer|more|other|matter|need|problem)\b)"  # "allow https, no ssh"
 FROM = r"\b(?:depuis|from|pour|for|a|aux?|to|par|by|de|venant de|coming from)\b"
 MY_LAN = r"\b(?:(?:mon |le |my |the |notre |our )?(?:reseau (?:local|interne|prive|de la maison|du bureau)|lan|local network|home network|private network|office network|internal network))\b"
 # "en local" is this machine for one, the home network for another; "chez moi" is a network when it is said to be the only one
@@ -67,7 +68,7 @@ able access add address addresses all allowed also am an and another any anybody
 dont each every everyone everything exact exactly except follow following for from get give go good have hello hey hi home host how i id if in inbound incoming input is it its just keep like line lines machine make
 me my need new no now of ok okay old on one only open or our out_ please port ports protocol remote remotely rest rule rules running s server servers service services set setup shell should show so
 some still such syntax sysadmin thanks thank that the them then there these they thing things this through_ to too traffic up us use using via want wanted way we web what will with would write you your yours
-exact precis precise clean simple simplement simply vite quickly quick rapidement maintenant toujours always rien nothing d'abord first firewall ufw firewalld nftables nft iptables windows defender netsh powershell pare-feu tcp udp
+may might exact precis precise clean simple simplement simply vite quickly quick rapidement maintenant toujours always rien nothing d'abord first firewall ufw firewalld nftables nft iptables windows defender netsh powershell pare-feu tcp udp
 publique public internet acceder accede accedent joindre atteindre puisse puissent reach access connect who whom else others anyone j m n t d l c qu ne mais ping_ monde_ world exterieur outside dehors autoriser bloquer accessible accessibles joignable reachable externe externes external configure configurer configuration config regler regle ecris ecrire montre montrer montres montrez cherche
 """.split()) - {"vers_", "ssh_", "box_", "default_", "out_", "through_", "monde_", "ping_"}
 
@@ -103,7 +104,7 @@ def tool(f, system=""):
 
 def _clauses(f):
     """The clauses of a request: cut at its punctuation, at "but", and at an "and" that a new verb follows."""
-    cut = re.compile(r"\s*[;,:!?]\s+|\s*[;,!?]\s*$|\.(?:\s+|$)|\s+(?=(?:mais|but|puis|then|ensuite|sauf que)\b)|\s+(?:et|and|&|\+)\s+(?=(?:(?:que|de|d'|aussi|also|to|i|je|on|we|nous|le|la|les|the|tout|toute|tous|all|everything|reste|rest|port|ports|\d+)\s+){0,4}" + VERB + r"|(?:pas|not)\b)")
+    cut = re.compile(r"\s*[;,:!?]\s+|\s*[;,!?]\s*$|\.(?:\s+|$)|\s+(?=(?:mais|but|puis|then|ensuite|sauf que)\b)|\s+(?:et|and|&|\+)\s+(?=(?:(?:que|de|d'|aussi|also|to|i|je|on|we|nous|le|la|les|the|tout|toute|tous|all|everything|reste|rest|port|ports|\d+)\s+){0,4}" + VERB + r"|(?:pas|not|" + BARE_NO + r")\b)")
     out, apart = [], False
     for part in cut.split(f):
         part = (part or "").strip()
@@ -114,9 +115,9 @@ def _clauses(f):
             continue
         verbs = re.sub(STANDS, " ", part)
         c = Clause(part, bool(re.search(OPEN, verbs)), bool(re.search(SHUT, verbs)), bool(re.search(LIMIT, verbs)))
-        if re.match(r"(?:(?:mais|but|et|and) )?(?:surtout |certainly )?(?:pas|not)\b", part) and not (c.opens or c.shuts or c.limits):
+        if re.match(r"(?:(?:mais|but|et|and) )?(?:surtout |certainly )?(?:pas|not|" + BARE_NO + r")\b", part) and not (c.opens or c.shuts or c.limits):
             if out and re.search(f"{MY_LAN}|{ADDRESS.pattern}", part) and not sub.services(part):  # "mais pas depuis 192.0.2.9": an exception to what precedes
-                out[-1].text += " sauf " + re.sub(r"^.*?\b(?:pas|not)\b", "", part)
+                out[-1].text += " sauf " + re.sub(r"^.*?\b(?:pas|not|no)\b", "", part)
                 continue
             c.not_these = True
             out.append(c)
@@ -136,6 +137,8 @@ def _by_source(c):
     service has no place of its own beside others that do ("ssh depuis 10.0.0.5 et https": from there too, or from
     everywhere?)."""
     ports, places = _ports(c.text), [m.start() for m in WHERE.finditer(c.text)]
+    if places and ports and places[0] < min(s.pos for s in ports) and any(a < p < b.pos for p in places[1:] for a in [min(s.pos for s in ports)] for b in ports):
+        return None  # "only A may reach ssh and B may reach https": who goes where is asked, never both to both
     if not places or not any(s.pos < places[0] for s in ports) or not any(s.pos > places[0] for s in ports):
         return [c]
     after = min(s.pos for s in ports if s.pos > places[0])
@@ -257,6 +260,7 @@ def read(question, subject, lang="en"):
     # from here on, this is a request for rules: either all of it is understood, or no command is given
     p = Policy(tool=t, said_tool=said)
     unknown += [w for c in clauses for w in left_over(c.text)]
+    unknown += [m.group(0) for c in clauses if not c.not_these and (m := re.search(r"\b" + BARE_NO + r" \S+", c.text))]  # "allow https no ssh": refused, or a word too many?
     unknown += SIX.findall(f) + [m.group(0) for m in RANGE.finditer(ADDRESS.sub(" ", f))]
     excluded = set()
     for c in clauses:

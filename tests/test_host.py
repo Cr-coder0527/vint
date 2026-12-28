@@ -568,3 +568,53 @@ def test_a_repeated_word_does_not_hold_the_reader():
     subject.read("Je peux laisser Redis ouvert sur Internet au lieu" + " de passer" * 40 + " de le garder derrière un VPN ?", [])
     subject.read("redis sans" + " accept de du sur" * 40 + " x", [])
     assert time.time() - t < 1
+
+
+# ---------------------------------------------------------------- what a reader found before publication (2026-12-28)
+def test_no_is_an_exclusion_not_a_word_too_many():
+    text = ask("ufw allow https, no ssh", lang="en").text
+    assert "sudo ufw allow 443/tcp" in text and "allow 22" not in text and "SSH (22): left alone" in text
+    assert "allow 22" not in ask("ufw allow https no ssh", lang="en").text
+    assert "sudo ufw allow 443/tcp" in ask("allow https with ufw, no one else", lang="en").text
+
+
+@pytest.mark.parametrize("q", ["How do I change the SSH port to 2228, localhost only?", "I want to move ssh to port 2228, only from 127.0.0.1", "je veux passer ssh sur le port 2228, en local uniquement"])
+def test_a_port_kept_to_the_machine_is_never_let_in_for_everyone(q):
+    r = ask(q, lang="fr" if q.startswith("je") else "en")
+    assert r is None or "allow 2228/tcp" not in r.text
+
+
+def test_roots_private_keys_are_never_copied():
+    text = ask("how do i disable root login on ssh? i only have root", lang="en").text
+    assert "/root/.ssh/authorized_keys /home/NAME/.ssh/authorized_keys" in text and "rsync" not in text and "/root/.ssh " not in text
+
+
+@pytest.mark.parametrize("q, lines", [("i want to move ssh from 22 to 2228 on my server", "Port 22\nPort 2228\n"), ("je veux passer ssh du 2228 au 22", "Port 2228\nPort 22\n"), ("Move SSH from 22 to 2222", "Port 22\nPort 2222\n")])
+def test_ssh_answers_on_both_ports_until_the_new_one_works(q, lines):
+    assert lines in ask(q, lang="fr" if q.startswith("je") else "en").text
+
+
+@pytest.mark.parametrize("q", ["ufw allow ssh only from localhost", "ufw allow ssh locally"])
+def test_ssh_kept_to_the_machine_says_first_what_it_closes(q):
+    r = ask(q, lang="en")
+    if "sudo ufw deny 22/tcp" in r.text:
+        assert r.text.startswith("**Before you run this: it closes SSH (22).**") and r.data["careful"]
+    else:
+        assert "cut you off" in r.text
+
+
+@pytest.mark.parametrize("q", ["With ufw, only 192.0.2.10 may access SSH and 192.0.2.20 may access HTTPS", "ufw: only 192.0.2.10 can reach ssh and 192.0.2.20 can reach https"])
+def test_two_machines_never_get_each_others_service(q):
+    r = ask(q, lang="en")
+    text = r.text if r is not None else ""
+    assert not ("192.0.2.10 to any port 443" in text or "192.0.2.20 to any port 22" in text), text
+    both = ask("With ufw, only 192.0.2.10 and 192.0.2.20 may access SSH", lang="en").text
+    assert "from 192.0.2.10 to any port 22" in both and "from 192.0.2.20 to any port 22" in both
+
+
+@pytest.mark.parametrize("q", ["Move SSH from 22 to 2222 without opening the firewall", "Passe SSH du 22 au 2222 sans toucher au pare-feu"])
+def test_a_firewall_to_leave_alone_is_left_alone(q):
+    fr = q.startswith("Passe")
+    text = ask(q, lang="fr" if fr else "en").text
+    assert "ufw allow" not in text and ("n'est pas touché" if fr else "left alone, as asked") in text
+    assert "ufw allow 2222/tcp" in ask("Move SSH from 22 to 2222", lang="en").text
