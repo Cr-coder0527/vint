@@ -233,7 +233,7 @@ def wanted(p, port, proto, source):
 def proved(p, text):
     """What the simulation does differently from the request: [] when the commands do what is asked."""
     decide, before, wrong = simulate(p.tool, text), simulate(p.tool, ""), []
-    sources = {STRANGER} | {str(next(ipaddress.ip_network(r.source, strict=False).hosts(), ipaddress.ip_network(r.source, strict=False).network_address)) for r in p.rules if r.source}
+    sources = {STRANGER} | {str(next(iter(ipaddress.ip_network(r.source, strict=False).hosts()), ipaddress.ip_network(r.source, strict=False).network_address)) for r in p.rules if r.source}
     tried = {(r.port, r.proto) for r in p.rules if r.port} | ({(x, "tcp") for x in (22, 443, 3306)} if any(not r.port for r in p.rules) else set()) | ({(x, "tcp") for x in UNNAMED} if p.refuse_rest else set())
     for port, proto in sorted(tried):
         for src in sorted(sources):

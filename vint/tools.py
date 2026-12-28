@@ -342,8 +342,8 @@ class Tools:
             return "", []
         names = IANA_NAMES.get(words[0], (words[0],))
         if self._by_iana_name is None:
-            self._by_iana_name = {}
-            for (n, proto), found in sorted(self.etc.items()):
+            self._by_iana_name = {}  # the registry itself, never the machine's /etc/services: the answer names IANA
+            for (n, proto), found in sorted(self._iana_registry().items()):
                 for x in found:
                     self._by_iana_name.setdefault(x.lower(), []).append(f"{n}/{proto}")
         ports = [p for x in names for p in self._by_iana_name.get(x, [])]
