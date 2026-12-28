@@ -2,7 +2,28 @@
 
 Vint is not released: these are the states of the code.
 
-## 3.1 (in development)
+## 3.1
+
+**It runs without a model**
+- A fresh clone answers: subnets, firewall rules, verdicts, scans, network
+  maps and troubleshooting never needed the model, and no longer wait for it.
+  What does need one is said, not guessed.
+- Error messages have their own dictionary (`vint/data/errors`, one file each):
+  what a message proves, what it rules out, what to check.
+- Rows of devices ("internet - firewall - switch"), lists of ports ("open
+  ports: 22, 80"), "is this address in that network?" and "divide" are read.
+- The MTU said to be a tunnel's own ("WireGuard MTU 1420") no longer has the
+  tunnel's overhead taken off a second time.
+
+**Its page is closed to other sites**
+- The local server refuses a request sent by another site or under another
+  name (DNS rebinding), and limits the size and the number of requests.
+- Traces of what was asked are off unless you turn them on.
+
+**Its SSH steps are safer**
+- Moving SSH keeps both ports until the new one works; only `authorized_keys`
+  is ever copied; a rule that keeps SSH to the machine itself says first that
+  it closes your way in.
 
 **It reads better what you ask of your own machine**
 - Firewall requests (ufw, firewalld, iptables, nftables) are read with a

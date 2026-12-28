@@ -5,22 +5,50 @@
   </picture>
 </p>
 
-<p align="center"><b>The network and security assistant of <a href="https://github.com/NycolazSec/tcpcat">tcpcat</a>.</b><br>
-A small language model trained from scratch, that checks what it says<br>against its sources and says so when it cannot.</p>
+<p align="center"><b>Ask your terminal about networks, firewalls and open ports. It computes the answer instead of guessing it.</b><br>
+Offline, in milliseconds, in English and French. The network and security assistant of <a href="https://github.com/NycolazSec/tcpcat">tcpcat</a>.</p>
 
 <p align="center">
   <a href="https://github.com/NycolazSec/vint/actions/workflows/tests.yml"><img src="https://github.com/NycolazSec/vint/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/status-not%20released-orange" alt="not released">
+  <img src="https://img.shields.io/badge/engines-ready%20to%20try-brightgreen" alt="engines: ready to try">
+  <img src="https://img.shields.io/badge/language%20model-not%20released-orange" alt="language model: not released">
 </p>
 
----
+<p align="center"><img src="assets/demo.gif" alt="Vint in a terminal: a subnet split, a firewall rule simulated before it is shown, a verdict on Redis, and the reading of a 502 error" width="860"></p>
 
-> **Status: not released yet.** This repository holds Vint's code, its
-> training scripts and its evaluations. No version of Vint is released: it
-> will be once it has been retrained on text written by people
-> ([REBUILD.md](REBUILD.md)). You can help by answering a networking question
-> in your own words in [qa/](qa/).
+## Try it in one command
+
+No model to download, no account, no key: 11 MB of code and data, plus NumPy
+and a tokenizer.
+
+```bash
+uvx --from git+https://github.com/NycolazSec/vint vint "With ufw, allow SSH only from 192.0.2.10"
+```
+
+With `pipx`: `pipx install git+https://github.com/NycolazSec/vint`, then
+`vint "..."`, `vint` for a conversation, or `vint --web` for the page in your
+browser, with the network diagrams.
+
+| Ask it | What you get |
+|---|---|
+| `Split 10.20.0.0/22 into 4 equal subnets` | the four networks, their size, and how it was worked out |
+| `With nftables, only 203.0.113.10 may reach SSH` | the rules, tried on a simulated firewall first; it warns you before a rule that would lock you out |
+| `Is it safe to open port 3306 to the internet?` | a verdict, why, and what to do instead |
+| the output of `nmap`, `ss` or tcpcat, then `What should I fix first?` | the open ports sorted by risk, and what the scan does *not* prove |
+| `I can't connect to my server over ssh: connection refused` | the likely cause, what the message rules out, the next test to run |
+| `Draw: internet - firewall - switch - web server and database` | the diagram, in the page; cut a link and see what stops working |
+| `Move SSH from 22 to 2222` | the steps, with the old way in kept open until the new one works |
+
+What it cannot work out, it says: *"This question needs a language model"*,
+*"I cannot see your machine from here"*, or it asks back about the word it did
+not understand. It never writes a firewall command on a guess.
+
+> **And the model?** Vint also has its own small language model, trained from
+> scratch. It is **not released**: it will be once it has been retrained on
+> text written by people ([REBUILD.md](REBUILD.md)). Everything above works
+> without it. You can help by answering a networking question in your own words
+> in [qa/](qa/), or in many other ways: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it is
 
@@ -145,18 +173,17 @@ values):
 
 ## Run it from source
 
-Vint needs weights to answer, and no version is released yet: train your own
-with the scripts in [`training/`](training/) (the base model alone is
-[`training/clean_run.sh`](training/clean_run.sh)), then point Vint at the run.
-
 ```bash
 git clone https://github.com/NycolazSec/vint && cd vint
-python -m venv .venv && .venv/bin/pip install -e ".[mlx]"   # MLX on Apple Silicon; plain "." elsewhere (NumPy)
-
-.venv/bin/vint --weights runs/<your run>                        # conversation
-.venv/bin/vint --weights runs/<your run> --model zenith "What runs on port 6379?"
-.venv/bin/vint --weights runs/<your run> --web                  # chat in the browser, http://127.0.0.1:8766
+python -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/vint --web                        # the page, on http://127.0.0.1:8766
 ```
+
+Without weights, Vint runs on its exact engines and its dictionaries. To write
+answers too, it needs a model: an open one, installed next to it
+([docs/ENGINES.md](docs/ENGINES.md)), or one you train with the scripts in
+[`training/`](training/) (`pip install -e ".[mlx]"` on Apple Silicon, then
+`vint --weights runs/<your run>`).
 
 | Option | What it does |
 |---|---|
@@ -167,8 +194,12 @@ python -m venv .venv && .venv/bin/pip install -e ".[mlx]"   # MLX on Apple Silic
 | `--json` | one JSON answer per question, for other programs such as `tcpcat --ai` |
 | `--hide-think` | do not show the reasoning |
 
-The web chat listens on your machine only, and conversations stay in your
-browser.
+The web chat listens on your machine only, refuses requests that come from
+another site, and conversations stay in your browser's storage until you
+delete them. Vint keeps on disk only what you ask it to remember ("remember
+that..."): `~/.local/share/vint/memory.json`, off with `VINT_MEMORY=off`. A log
+of the questions exists for debugging, and is off unless you set
+`VINT_TRACES=on`.
 
 **Scanning.** Vint scans nothing unless you allow it. `--allow` takes your
 own machines, comma-separated: hosts, IPs or networks (`--allow
@@ -231,9 +262,7 @@ tcpcat's verdicts; without Vint, nothing changes. See
 - Benchmarks: [training/bench_family.py](training/bench_family.py) (ports and
   services, five profiles) and [training/bench_network.py](training/bench_network.py)
   (300 network questions).
-- Training data you contribute must be written by you, without an AI tool or
-  machine translation: answers go to
-  [qa/](qa/), under CC BY 4.0.
+- What to work on, and the rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The name
 
