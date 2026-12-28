@@ -1,7 +1,7 @@
 # How Vint answers a question
 
 This page describes the answer pipeline of the model profiles (Spark, Pulse,
-Nova, Astral, Zenith) as of 2026-12-24. The legacy path used by tcpcat
+Nova, Astral, Zenith) as of 2026-12-27. The legacy path used by tcpcat
 (`vint --json --effort max`, `cli.answer` → `deliberate`) is unchanged.
 
 ```
@@ -33,6 +33,13 @@ question ─► understand ─► ambiguity? ─► evidence ─► premises ─
   calculation). A call with an argument from nowhere is not run: asked "1 + 1",
   the model used to write `hosts(128)`.
 - Networks are drawn: see [ATLAS.md](ATLAS.md).
+- **The user's own machine** (`vint/host/`): a firewall request (ufw,
+  firewalld, iptables, nftables) is read with a closed vocabulary. A word it
+  does not know is asked back, never skipped. The rules it writes are tried on
+  a simulated firewall, connection by connection, and one that would close the
+  user's own SSH says so before anything else. What Vint cannot see from where
+  it is (who is connected, what listens now) gets the command that shows it,
+  not a guess.
 
 ## 1. Understanding (`vint/understand.py`)
 
@@ -74,6 +81,10 @@ RFCs, Wikipedia (fr/en, technical articles) and the domain documentation
   rankings (all terms, the subject alone, titles, base documents), then weights:
   passages that do not name the subject, side documents and obsolete RFCs go
   down; the question's language, authoritative sources and lead sections go up.
+- The article about the subject itself is read first (`rag.articles_for`): the
+  one it is the title of, the one that spells the acronym out, or, for a name
+  with a number no first sentence gives ("Wi-Fi 7"), the one article that
+  speaks of it more than all the others. A comparison reads both.
 - `compose.gather()` collects evidence for the whole question and for each
   sub-question; an aspect is searched in the subject's context (LSP in a
   question on IS-IS is a link state PDU, never an MPLS tunnel).
@@ -128,8 +139,10 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
 - The kept try is the best passing one; agreement between tries only breaks
   ties (identical prefilled cards made agreement meaningless).
 - `verified` ("claims backed by sources") needs the subject named, nothing
-  contradicted and at least 60 % of the claims backed. Running a tool is not
-  enough.
+  contradicted, two claims out of three proven and none left without a source.
+  Running a tool is not enough. A sentence is proven by one source that says
+  it: two sources that each say half of it do not add up. An answer that is not
+  verified says how many of its sentences a source backs (`certainty.backed`).
 - When no try passes and evidence exists, the answer is **`sourced`**: one
   block per sub-question, made of extracts quoted as they are, each with its
   source, and "not found in my documents" for what is missing. No sentence is
@@ -138,6 +151,37 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
 - `verified` also needs the answer to answer what was asked
   (`claims.answers_question`): an RFC card (title, status, start of the
   abstract) answers "what is", not "how" or "why".
+
+**The open model** (Astral, Zenith; `vint/neural/decide.py`) stops after a try
+that nothing is held against. Its `[n]` marks follow the numbered sources it
+was given: `cited()` renumbers them, lists them under the answer, and removes a
+number that was never given.
+
+## 4 ter. Handing over (`vint/relay.py`)
+
+In `auto` only. Vint's own model answers first; when its answer is not proven
+(`UNPROVEN`), the open model is installed and at least 12 seconds are left, the
+question goes to Astral, at a level that follows the one asked for. Its answer
+is then the one shown (`LONGEST`: 90 seconds at most for it), unless it has none, or abstains when the first one had
+extracts of the documents to quote (`better()`). The answer carries where it comes from (`relayed`), the page shows it, and
+`VINT_RELAY=off` turns it off. What the open model is writing is sent as it
+comes (`draft`) and shown as not checked yet; the checked answer replaces it.
+
+Two more answers are handed over because they may be exact and beside the question:
+
+- **words nobody read** (`vint/host/unread.py`): the readers of the user's own
+  machine know a closed set of words. A command to look something up, or a
+  verdict that is not a plain no, stands only when every word of the question
+  is known to them; else the verdict goes to the open model as a lead, and
+  `opposite()` keeps it when the model says the contrary.
+- **a card about one word**: a `verified` answer to a question with three such
+  words or more ("reverse proxy" answered with the card of a proxy).
+
+**Conditions** (`vint/neural/conditions.py`): the commands of a draft are read
+against what the user asked for. "Only on this machine" and `-p 3000:8080`, a
+web server without `--bind`, or the two ports of a mapping the wrong way round
+send the draft back once, with the reason; if it still does not hold, the
+answer is shown with that warning.
 
 ## 4 bis. Asking back and wrong premises
 
@@ -156,8 +200,8 @@ evidence exists, end the tries (Zenith Ultra no longer always writes nine).
 
 ## 5. Diagnostic
 
-`Result.diagnostic` (also in `~/.cache/vint/traces.jsonl` and in the web
-chat's "Diagnostic" block) lists the subject, entities, sub-questions, queries,
+`Result.diagnostic` (also in the web chat's "Diagnostic" block, and in
+`~/.cache/vint/traces.jsonl` when you ask for traces with `VINT_TRACES=on`) lists the subject, entities, sub-questions, queries,
 documents with their scores, the claims of the kept try with their state, the
 reasons for the status and the time of each step. It holds no secret: online
 queries are already limited to public words, and the scan results of a

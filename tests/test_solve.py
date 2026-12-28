@@ -275,3 +275,15 @@ def test_a_conflict_and_a_missing_mask_are_said():
 def test_settings_given_with_another_question_are_not_a_diagnosis(question, reader):
     r = solve(question)
     assert (r.reader if r else None) == reader, (r and r.text)
+
+
+@pytest.mark.parametrize("q, said, absent", [
+    ("Quel est le dernier hôte de 192.0.2.128/26 ?", "192.0.2.190", "62"), ("Quel est le premier hôte de 10.10.2.0/23 ?", "10.10.2.1", "510"),
+    ("Combien de réseaux /24 dans un /26 ?", "Aucun", "contient **4**"), ("How many /24 networks fit in a /26?", "None", "holds **4**"), ("Combien de /26 dans un /24 ?", "**4**", "Aucun"), ("Un /24 contient combien de /26 ?", "**4**", "Aucun"),
+    ("Combien de sous-réseaux /24 dans 10.0.0.0/16 en excluant le premier et le dernier ?", "**254**", "10.0.0.0/24"), ("Combien de /24 dans un /16 sans les deux premiers ?", "**254**", "**256**"),
+    ("10.0.0.1/24 et 10.0.0.2/30 peuvent-ils se parler sans routeur ?", "**Oui**", "**Non**"), ("10.0.0.1/24 et 10.0.0.200/25 peuvent-ils se parler sans routeur ?", "**Non**", "**Oui**"),
+    ("192.168.1.10/24 et 192.168.1.130/25 sont-ils dans le même réseau ?", "**Non**", "**Oui**"),
+])
+def test_an_address_question_is_answered_as_asked(q, said, absent):
+    r = solve(q, [], "en" if q.startswith("How") else "fr")
+    assert r is not None and said in r.text and absent not in r.text, r and r.text

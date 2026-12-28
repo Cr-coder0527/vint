@@ -1,0 +1,303 @@
+{
+  "_about": "Where a service keeps its settings and how each one is written: read by vint/host/conf.py. {port}, {address}, {user} and {file} are filled in; a value may differ by system (debian, rhel). Every line comes from the service's own documentation (source). A password file is never created over an existing one (no -c). To correct or add a service, one entry is enough.",
+  "ssh": {
+    "unit": {
+      "debian": "ssh",
+      "rhel": "sshd"
+    },
+    "file": "/etc/ssh/sshd_config",
+    "test": "sudo sshd -t",
+    "restart": "restart",
+    "port": [
+      "Port {port}"
+    ],
+    "bind": [
+      "ListenAddress {address}"
+    ],
+    "keyonly": [
+      "PubkeyAuthentication yes",
+      "PasswordAuthentication no",
+      "KbdInteractiveAuthentication no"
+    ],
+    "noroot": [
+      "PermitRootLogin no"
+    ],
+    "try": "ssh -p {port} USER@SERVER",
+    "remote": true,
+    "source": "https://man.openbsd.org/sshd_config",
+    "effective": "sudo sshd -T | grep -Ei '^(port|passwordauthentication|permitrootlogin) '"
+  },
+  "redis": {
+    "unit": {
+      "debian": "redis-server",
+      "rhel": "redis"
+    },
+    "file": {
+      "debian": "/etc/redis/redis.conf",
+      "rhel": "/etc/redis/redis.conf"
+    },
+    "restart": "restart",
+    "port": [
+      "port {port}"
+    ],
+    "bind": [
+      "bind {address}",
+      "protected-mode yes"
+    ],
+    "password": [
+      "requirepass A_LONG_RANDOM_PASSWORD"
+    ],
+    "try": "redis-cli ping",
+    "expect": "NOAUTH",
+    "source": "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"
+  },
+  "postgresql": {
+    "unit": {
+      "debian": "postgresql",
+      "rhel": "postgresql"
+    },
+    "file": {
+      "debian": "/etc/postgresql/VERSION/main/postgresql.conf",
+      "rhel": "/var/lib/pgsql/data/postgresql.conf"
+    },
+    "restart": "restart",
+    "port": [
+      "port = {port}"
+    ],
+    "bind": [
+      "listen_addresses = '{address}'"
+    ],
+    "password_commands": [
+      "sudo -u postgres psql -c '\\password {user}'"
+    ],
+    "try": "sudo -u postgres psql -c 'SHOW listen_addresses'",
+    "source": "https://www.postgresql.org/docs/current/runtime-config-connection.html",
+    "user": "postgres"
+  },
+  "mysql": {
+    "unit": {
+      "debian": "mysql",
+      "rhel": "mysqld"
+    },
+    "file": {
+      "debian": "/etc/mysql/mysql.conf.d/mysqld.cnf",
+      "rhel": "/etc/my.cnf"
+    },
+    "section": "[mysqld]",
+    "restart": "restart",
+    "port": [
+      "port = {port}"
+    ],
+    "bind": [
+      "bind-address = {address}"
+    ],
+    "password_commands": [
+      "sudo mysql -e \"ALTER USER '{user}'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
+    ],
+    "source": "https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html"
+  },
+  "mariadb": {
+    "unit": {
+      "debian": "mariadb",
+      "rhel": "mariadb"
+    },
+    "file": {
+      "debian": "/etc/mysql/mariadb.conf.d/50-server.cnf",
+      "rhel": "/etc/my.cnf.d/mariadb-server.cnf"
+    },
+    "section": "[mysqld]",
+    "restart": "restart",
+    "port": [
+      "port = {port}"
+    ],
+    "bind": [
+      "bind-address = {address}"
+    ],
+    "password_commands": [
+      "sudo mariadb -e \"ALTER USER '{user}'@'localhost' IDENTIFIED BY 'A_LONG_RANDOM_PASSWORD'\""
+    ],
+    "source": "https://mariadb.com/kb/en/configuring-mariadb-for-remote-client-access/"
+  },
+  "mongodb": {
+    "unit": {
+      "debian": "mongod",
+      "rhel": "mongod"
+    },
+    "file": "/etc/mongod.conf",
+    "restart": "restart",
+    "port": [
+      "net:",
+      "  port: {port}"
+    ],
+    "bind": [
+      "net:",
+      "  bindIp: {address}"
+    ],
+    "password": [
+      "security:",
+      "  authorization: enabled"
+    ],
+    "before_password": [
+      "mongosh admin --eval \"db.createUser({{user: '{user}', pwd: passwordPrompt(), roles: ['root']}})\""
+    ],
+    "source": "https://www.mongodb.com/docs/manual/reference/configuration-options/",
+    "user": "admin"
+  },
+  "nginx": {
+    "unit": {
+      "debian": "nginx",
+      "rhel": "nginx"
+    },
+    "file": {
+      "debian": "/etc/nginx/sites-available/default",
+      "rhel": "/etc/nginx/nginx.conf"
+    },
+    "section": "server { … }",
+    "test": "sudo nginx -t",
+    "restart": "reload",
+    "port": [
+      "listen {port};"
+    ],
+    "bind": [
+      "listen {address}:{port};"
+    ],
+    "password": [
+      "auth_basic \"Restricted\";",
+      "auth_basic_user_file /etc/nginx/.htpasswd;"
+    ],
+    "before_password": [
+      "sudo touch /etc/nginx/.htpasswd",
+      "sudo htpasswd /etc/nginx/.htpasswd {user}"
+    ],
+    "source": "https://nginx.org/en/docs/http/ngx_http_core_module.html#listen",
+    "package": {
+      "debian": "apache2-utils",
+      "rhel": "httpd-tools"
+    }
+  },
+  "apache": {
+    "unit": {
+      "debian": "apache2",
+      "rhel": "httpd"
+    },
+    "file": {
+      "debian": "/etc/apache2/ports.conf",
+      "rhel": "/etc/httpd/conf/httpd.conf"
+    },
+    "test": "sudo apachectl configtest",
+    "restart": "restart",
+    "port": [
+      "Listen {port}"
+    ],
+    "bind": [
+      "Listen {address}:{port}"
+    ],
+    "source": "https://httpd.apache.org/docs/2.4/bind.html"
+  },
+  "memcached": {
+    "unit": {
+      "debian": "memcached",
+      "rhel": "memcached"
+    },
+    "file": {
+      "debian": "/etc/memcached.conf",
+      "rhel": "/etc/sysconfig/memcached"
+    },
+    "restart": "restart",
+    "port": {
+      "debian": [
+        "-p {port}"
+      ],
+      "rhel": [
+        "PORT=\"{port}\""
+      ]
+    },
+    "bind": {
+      "debian": [
+        "-l {address}",
+        "-U 0"
+      ],
+      "rhel": [
+        "OPTIONS=\"-l {address} -U 0\""
+      ]
+    },
+    "source": "https://docs.memcached.org/serverguide/configuring/"
+  },
+  "elasticsearch": {
+    "unit": {
+      "debian": "elasticsearch",
+      "rhel": "elasticsearch"
+    },
+    "file": "/etc/elasticsearch/elasticsearch.yml",
+    "restart": "restart",
+    "port": [
+      "http.port: {port}"
+    ],
+    "bind": [
+      "network.host: {address}"
+    ],
+    "password": [
+      "xpack.security.enabled: true"
+    ],
+    "after_password": "sudo /usr/share/elasticsearch/bin/elasticsearch-reset-password -u elastic",
+    "source": "https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/networking-settings"
+  },
+  "grafana": {
+    "unit": {
+      "debian": "grafana-server",
+      "rhel": "grafana-server"
+    },
+    "file": "/etc/grafana/grafana.ini",
+    "section": "[server]",
+    "restart": "restart",
+    "port": [
+      "http_port = {port}"
+    ],
+    "bind": [
+      "http_addr = {address}"
+    ],
+    "password_commands": [
+      "sudo grafana-cli admin reset-admin-password A_LONG_RANDOM_PASSWORD"
+    ],
+    "source": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/"
+  },
+  "mqtt": {
+    "unit": {
+      "debian": "mosquitto",
+      "rhel": "mosquitto"
+    },
+    "file": "/etc/mosquitto/mosquitto.conf",
+    "restart": "restart",
+    "port": [
+      "listener {port}"
+    ],
+    "bind": [
+      "listener {port} {address}"
+    ],
+    "password": [
+      "allow_anonymous false",
+      "password_file /etc/mosquitto/passwd"
+    ],
+    "before_password": [
+      "sudo touch /etc/mosquitto/passwd",
+      "sudo mosquitto_passwd /etc/mosquitto/passwd {user}"
+    ],
+    "source": "https://mosquitto.org/man/mosquitto-conf-5.html"
+  },
+  "ollama": {
+    "unit": {
+      "debian": "ollama",
+      "rhel": "ollama"
+    },
+    "file": "systemctl edit ollama",
+    "section": "[Service]",
+    "restart": "restart",
+    "port": [
+      "Environment=\"OLLAMA_HOST=127.0.0.1:{port}\""
+    ],
+    "bind": [
+      "Environment=\"OLLAMA_HOST={address}:{port}\""
+    ],
+    "source": "https://docs.ollama.com/faq"
+  }
+}

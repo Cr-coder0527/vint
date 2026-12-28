@@ -1,0 +1,35 @@
+{
+  "id": "http-504",
+  "says": [
+    "504 gateway time-out",
+    "504 gateway timeout",
+    "gateway timeout",
+    "gateway time-out",
+    "error 504",
+    "erreur 504",
+    "http 504"
+  ],
+  "name": {
+    "EN": "504 Gateway Timeout",
+    "FR": "504 Gateway Timeout"
+  },
+  "means": {
+    "EN": "The web server in front works; the application behind it did not answer in time. It is overloaded, stuck on something slow (a database, another service), or a firewall between the two drops the packets.",
+    "FR": "Le serveur web de devant marche ; l'application derrière n'a pas répondu à temps. Elle est surchargée, bloquée sur quelque chose de lent (une base, un autre service), ou un pare-feu entre les deux ignore les paquets."
+  },
+  "rules_out": {
+    "EN": "Your own connection and the site's public name: a web server did answer you. The name or address the front server uses for the application can still be wrong.",
+    "FR": "Ta connexion et le nom public du site : un serveur web t'a bien répondu. Le nom ou l'adresse que celui de devant utilise pour l'application peut encore être faux."
+  },
+  "check": {
+    "EN": [
+      "On the server, time the application itself: `curl -o /dev/null -s -w '%{time_total}\\n' http://127.0.0.1:PORT/`",
+      "Read what the front server says: `sudo tail -n 50 /var/log/nginx/error.log`"
+    ],
+    "FR": [
+      "Sur le serveur, chronomètre l'application elle-même : `curl -o /dev/null -s -w '%{time_total}\\n' http://127.0.0.1:PORT/`",
+      "Lis ce que dit le serveur de devant : `sudo tail -n 50 /var/log/nginx/error.log`"
+    ]
+  },
+  "source": "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.5"
+}

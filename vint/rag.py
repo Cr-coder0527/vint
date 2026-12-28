@@ -36,6 +36,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 
+from vint import watch
 from vint.family import fold
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -533,6 +534,8 @@ class Passage:
 
     @property
     def label(self):
+        if self.source == "netbooks" and "Bonaventure" in self.title:  # the second book of that corpus: its chapters open with their author
+            return "Computer Networking: Principles, Protocols and Practice — O. Bonaventure"
         if self.source == "rfc":
             return f"RFC {self.rfc} « {self.title} »" if self.rfc else self.title
         return f"{LABEL.get(self.source, self.source)} — {self.title}"
@@ -671,7 +674,8 @@ def _leads(c):
 # French encyclopedia calls a "commutateur", an English one a "network switch"
 BILINGUAL = [("switch", "commutateur"), ("router", "routeur"), ("firewall", "pare-feu"), ("gateway", "passerelle"),
              ("hub", "concentrateur"), ("bridge", "pont"), ("access point", "point d'acces"), ("subnet", "sous-reseau"),
-             ("load balancer", "repartiteur de charge"), ("proxy", "proxy"), ("repeater", "repeteur"), ("modem", "modem"),
+             ("load balancer", "repartiteur de charge"), ("load balancer", "load balancing"), ("repartiteur de charge", "repartition de charge"),
+             ("proxy", "proxy"), ("repeater", "repeteur"), ("modem", "modem"),
              ("encryption", "chiffrement"), ("certificate", "certificat"), ("frame", "trame"), ("packet", "paquet"),
              ("broadcast", "diffusion"), ("multicast", "multidiffusion"), ("routing", "routage"), ("switching", "commutation"),
              ("default gateway", "passerelle par defaut"), ("port forwarding", "redirection de port"),
@@ -683,6 +687,25 @@ QUALIFIER = r"(?:reseau|informatique|ethernet|networking|computing|protocol|prot
 
 
 _TITLES = {}
+_LANGS = {}
+
+
+def _in(doc, lang):
+    """Whether an article exists in a language: "Domain Name System" is a title in both."""
+    c = connect()
+    if id(c) not in _LANGS:
+        got = _LANGS[id(c)] = {}
+        for d, lg in c.execute(f"SELECT DISTINCT doc, lang FROM meta WHERE source IN ({','.join('?' * len(REFERENCE))})", REFERENCE).fetchall():
+            got.setdefault(d, set()).add(lg)
+    return lang in _LANGS[id(c)].get(doc, (lang,))
+
+
+def _first(own, others, lang):
+    """The article titled by the name before the others, unless the first of them is in the question's language and it is not."""
+    if not own:
+        return list(others)
+    at = 1 if others and not _in(own, lang) and _in(others[0], lang) else 0
+    return list(dict.fromkeys([*others[:at], own, *others[at:]]))
 
 
 def title_of(name):
@@ -706,7 +729,10 @@ def articles_for(term, lang="fr", k=3):
         got = _common_aliases(c, term, lang, k)  # also "certificat SSL", which the documents call otherwise
     else:
         got = aliases(term, lang, k)
-    return list(dict.fromkeys(([own] if own and own != term else []) + got))[:k]
+    if own and term.isupper() and len(term) > 1 and not own.isupper():  # "Rip" and "Mac" are not RIP and MAC
+        return list(dict.fromkeys(got + [own]))[:k]
+    # titled by the term first, in the question's language before the other: "VLAN" is "Réseau local virtuel" in French
+    return _first(own, got, lang)[:k]
 
 
 @functools.lru_cache(maxsize=4096)
@@ -752,6 +778,24 @@ def _common_aliases(c, term, lang, k):
 
 
 def aliases(term, lang="fr", k=3):
+    """The reference articles a short name stands for (_aliases), without those of another meaning of the same letters:
+    "SMB" is Server Message Block in 37 articles, not the System Management Bus."""
+    got = _aliases(term, lang, k)
+    record = title_of(f"{term} record") if term and term.isupper() else None  # a type of DNS record: "TXT", "MX"
+    if record:
+        return [record] + [d for d in got if d != record][:k - 1]
+    words = spelled(term, lang)[0]
+    if not words:
+        return got
+    of = lambda d: re.sub(r"\s*\([^)]*\)$", "", d)  # noqa: E731
+    kept = [d for d in got if _initials(d) != term.upper() or _same_words(of(d), words)]
+    own = title_of(words)
+    if own and own not in kept and (len(kept) < len(got) or not kept or not any(_same_words(of(d), words) or mentions(d, term) for d in kept)):
+        kept = _first(own, kept, lang)
+    return kept[:k]
+
+
+def _aliases(term, lang="fr", k=3):
     """The reference articles a short name stands for: "DNS" → "Domain Name System", "VPN" →
     "Réseau privé virtuel" (whose lead spells it out). Only for a name in capitals (DNS, DHCP, NAT,
     BGP, HTTPS); the article must give the name in its first lines, so that an acronym shared by two
@@ -759,7 +803,7 @@ def aliases(term, lang="fr", k=3):
     c = connect()
     if c is None or not term:
         return []
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{1,7}|[A-Z][A-Za-z]+-[A-Z][A-Za-z]+ \d{1,2}", term) \
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9]{1,8}|[A-Z][A-Za-z]+-[A-Z][A-Za-z]+ \d{1,2}[A-Z]?", term) \
             or sum(ch.isupper() for ch in term) < 2:
         return []  # a name in capitals, or a marketing name with its number ("Wi-Fi 6")
     key, leads = (term.upper() if term.isupper() else term), _leads(c)
@@ -801,7 +845,130 @@ def aliases(term, lang="fr", k=3):
         rank = (0 if by_name else 1, 0 if lg == lang else 1, 0 if src.startswith("wiki") else 1, len(doc))
         out.append((rank, doc))
     best = [d for r, d in sorted(out) if r[0] == 0]  # by its initials and spelled out: nothing else is needed
-    return (best or [d for _, d in sorted(out)])[:k]
+    if best:
+        if lang != "en" and not any(_in(d, lang) for d in best):  # "VPN": "Virtual private network", and "Réseau privé virtuel" for a question in French
+            best = [d for d in _subject_called(c, key, lang, lead_ids) if _in(d, lang) and _initials(d) != key][:1] + best
+        return best[:k]
+    # neither its initials nor its title: what the first sentence calls it, in the question's language before the other
+    other = [d for _, d in sorted(out)]
+    called = _subject_called(c, key, lang, lead_ids)
+    return sorted(dict.fromkeys(called + other), key=lambda d: not _in(d, lang))[:k] or _most_about(c, term, hits)
+
+
+VERB = r"\b(?:est|sont|etait|is|are|was|refers?|permet\w*|allows?|consiste|specifies|defines?|fait|sert)\b"
+
+
+NAMING = (r"(?:^\W*(?:(?:l'|(?:le|la|les|un|une|the|an?)\s)\s*(?:[a-z]+\s+)?)?|[(,;«\"“]\s*|\b(?:ou|or|et|and|en|by|sigle|acronyme|anglais|simplement|abrege|abreviation|"
+          r"appele\w*|nomme\w*|dit|dite|called|known as|abbreviated|enregistrement)\s+)[«\"“]?\s*$")
+
+
+def _subject_called(c, key, lang, lead_ids):
+    """The articles whose first sentence calls its subject by this name, before its verb: "La qualité de service (QDS) ou
+    quality of service (QoS) est…", "DNSSEC est un protocole…". Not "Le CAS est un système d'authentification unique (SSO)"."""
+    leads, out = _leads(c), []
+    firsts = {i: doc for doc, (_, _, i) in leads.items()}
+    cs = 0 if key.isupper() else re.I
+    for i, text in (c.execute(f"SELECT rowid, body FROM p WHERE rowid IN ({','.join('?' * len(lead_ids))})", lead_ids).fetchall() if lead_ids else []):
+        doc = firsts[i]
+        src, lg, _ = leads[doc]
+        head = (text or "")[:260]
+        verb = re.search(VERB, fold(head)) if len(fold(head)) == len(head) else re.search(VERB, head)
+        # alone, not the first word of a longer name: "NFC" and not "the NFC Forum"
+        m = re.search(rf"(?<![\w-]){re.escape(key)}(?=\s*(?:[»\"”),;(]|{VERB}))", head, cs)
+        # nor the end of one: "DNS over HTTPS", "Hierarchical VLAN", "La mitigation de DDoS" are something else
+        if src.startswith("wiki_") and verb and m and m.start() < verb.start() and re.search(NAMING, fold(head[:m.start()])):
+            title = re.sub(r"\s*\([^)]*\)$", "", doc)
+            out.append(((0 if title == key else 1 if _initials(doc) == key.upper() else 2, 0 if lg == lang else 1, m.start() > 90, len(doc)), doc))
+    return [d for _, d in sorted(out)]
+
+
+SPELLED = "says what the acronym stands for"
+
+
+def initialled(short, before):
+    """The last words before a bracket when they start with the letters it gives: "Classless Inter-Domain Routing (CIDR)"."""
+    words = re.findall(r"[^\s()]+", before)[-len(short) * 2:]
+    return next((" ".join(words[-k:]) for k in range(1, len(words) + 1)
+                 if fold(words[-k]) not in SMALL and _initials(" ".join(words[-k:])) == short.upper()), "")
+
+
+def long_form(short, before):
+    """The words an acronym stands for, read before its bracket ("… Classless Inter-Domain Routing (CIDR)"): the shortest
+    run of words that starts with its letters, else that holds them in order, the first letter starting a word (Schwartz
+    and Hearst, 2003)."""
+    exact = initialled(short, before)
+    if exact:
+        return exact
+    text = " ".join(re.findall(r"[^\s()]+", before)[-min(len(short) + 5, len(short) * 2):])
+    at = len(text) - 1
+    for k in range(len(short) - 1, -1, -1):
+        while at >= 0 and (text[at].lower() != short[k].lower() or k == 0 and at > 0 and text[at - 1].isalnum()):
+            at -= 1
+        if at < 0:
+            return ""
+        at -= 1
+    out = text[at + 1:].strip()
+    return out if re.search(r"[\s-]", out) else ""
+
+
+def _same_words(a, b):
+    """Two ways to write one thing: "Variable-length subnet masking", "variable length subnet masks"."""
+    ka, kb = (" ".join(w[:4] for w in re.split(r"\W+", fold(x)) if w) for x in (a, b))
+    return ka == kb
+
+
+@functools.lru_cache(maxsize=1024)
+def spelled(term, lang="fr"):
+    """What an acronym means for the encyclopedia and the books: (its words, the passages that say them). One that opens
+    a bracket after its words, "Variable-Length Subnet Masking (VLSM)", in two articles at least, and three times more
+    often than any other words with the same letters; else ("", ()): "DAC" is a converter as well as an access control."""
+    c = connect()
+    if c is None or not re.fullmatch(r"[A-Z][A-Za-z0-9]{2,7}", term or "") or sum(ch.isupper() for ch in term) < 3:
+        return "", ()
+    named, said, count = re.compile(rf"\(\s*(?:or |ou )?[\"«]?\s*{re.escape(term)}\b"), {}, {}
+    rows = c.execute(f"SELECT m.id, m.doc, m.lang, p.body FROM p JOIN meta m ON m.id = p.rowid WHERE p MATCH ? AND m.source IN "
+                     f"({','.join('?' * len(REFERENCE))})", (f'body:"{fold(term)}"', *REFERENCE)).fetchall()
+    for i, doc, lg, body in rows:
+        n = len(re.findall(rf"\b{re.escape(term)}\b", body or ""))
+        count[doc] = count.get(doc, 0) + n
+        for m in named.finditer(body or "") if n else ():
+            words = long_form(term, re.split(r"[().]", body[max(0, m.start() - 120):m.start()])[-1])
+            if words:
+                said.setdefault(" ".join(w[:4] for w in re.split(r"\W+", fold(words)) if w), []).append((i, doc, lg, n, words))
+                break
+    docs = sorted(((len({x[1] for x in v}), k) for k, v in said.items()), reverse=True)
+    if not docs or docs[0][0] < 2 or len(docs) > 1 and docs[0][0] < 3 * docs[1][0]:
+        return "", ()
+    most = said[docs[0][1]]
+    out, per = [], {}
+    for i, doc, lg, n, _ in sorted(most, key=lambda x: (-count[x[1]], x[2] != lang, -x[3], x[0])):
+        if per.get(doc, 0) < 2:  # two of the article that says most of it, one of another
+            per[doc] = per.get(doc, 0) + 1
+            out.append(i)
+    forms = [x[4] for x in most]
+    return max(set(forms), key=lambda w: (forms.count(w), w)), tuple(out[:3])
+
+
+def spelled_passages(term, lang="fr"):
+    ids = spelled(term, lang)[1]
+    got = _load(connect(), list(ids)) if ids else {}
+    out = [got[i] for i in ids if i in got]
+    for p in out:
+        p.names_subject = True
+        p.why.append(SPELLED)
+    return out
+
+
+def _most_about(c, term, hits):
+    """A name with a number that no first sentence gives ("Wi-Fi 7"): the one article that speaks of it more than all the others."""
+    if not re.search(r"\d", term) or not hits:
+        return []
+    leads, n = _leads(c), {}
+    for (doc,) in c.execute(f"SELECT doc FROM meta WHERE id IN ({','.join('?' * min(len(hits), 900))})", hits[:900]).fetchall():
+        if doc in leads and leads[doc][0].startswith("wiki"):
+            n[doc] = n.get(doc, 0) + 1
+    order = sorted(n, key=lambda d: -n[d])
+    return order[:1] if order and n[order[0]] >= 3 and (len(order) == 1 or n[order[0]] >= 2 * n[order[1]]) else []
 
 
 def search(terms, subject=None, lang="fr", k=8, per_doc=2, extra=(), want_side=False, defining=(), define=False):
@@ -811,6 +978,7 @@ def search(terms, subject=None, lang="fr", k=8, per_doc=2, extra=(), want_side=F
     define=True, what says what the subject is comes first: a document titled by it,
     a definition sentence, a base specification (cited by many RFCs) before its
     extensions."""
+    watch.tell("searching")
     c = connect()
     if c is None:
         return []
@@ -909,10 +1077,13 @@ def search(terms, subject=None, lang="fr", k=8, per_doc=2, extra=(), want_side=F
             # the subject spelled in the lead's brackets ("Réseau privé virtuel (RPV ou VPN)"), opening them or after a
             # comma or "ou", and closing there; not "(câble/ADSL/fibre optique)", nor an article on one aspect of it
             # whose title names it ("Mitigation de DDoS")
-            spelled = re.search(rf"\((?:[^()]{{0,25}}?(?:[,;]|\bou\b|\bor\b|\babr\w*\.?)\s*)?(?<![\w-]){re.escape(subject)}(?![\w-])"
-                                rf"\s*(?:[),;]|\bou\b|\bor\b)", p.text[:250]) and not p.section \
-                and not (mentions(p.title, subject) and title_f != sfold)
-            if p.source != "rfc" and (title_f == sfold or title_f.startswith(sfold + " (") or spelled or p.doc in alias and not p.section):
+            bracket = re.search(rf"\((?:[^()]{{0,25}}?(?:[,;]|\bou\b|\bor\b|\babr\w*\.?)\s*)?(?<![\w-]){re.escape(subject)}(?![\w-])"
+                                rf"\s*(?:[),;]|\bou\b|\bor\b)", p.text[:250]) \
+                if not p.section and not (mentions(p.title, subject) and title_f != sfold) else None
+            if bracket:  # the words before it are the title, or spell the name; not a list of others ("(STP, RSTP, MSTP)")
+                before = fold(p.text[:bracket.start()])[-90:]
+                bracket = title_f in re.sub(r"[-/]", " ", before) or initialled(subject, before)
+            if p.source != "rfc" and (title_f == sfold or title_f.startswith(sfold + " (") or bracket or p.doc in alias and not p.section):
                 s *= 3.0
                 p.why.append("document titled by the subject")
             if _definition(p.text, subject):

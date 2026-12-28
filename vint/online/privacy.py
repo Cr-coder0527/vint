@@ -112,7 +112,8 @@ etc""".split())
 def _vocabulary(tools):
     """The public vocabulary shipped with Vint: the words of the RFC index titles (an
     acronym once, any other word at least twice, so that a person named in a single
-    title stays out) and of tcpcat's service dictionary (names and texts, FR and EN)."""
+    title stays out), of tcpcat's service dictionary (names and texts, FR and EN), and the names of
+    the services added to it: their texts are Vint's own sentences, whose verbs are no subject."""
     vocab = getattr(tools, "_public_words", None)
     if vocab is not None:
         return vocab
@@ -133,7 +134,7 @@ def _vocabulary(tools):
                 caps.add(fold(w))
     vocab |= caps | {w for w, n in count.items() if n >= 2}
     for e in tools.dict:
-        for k in ("Name", "NameFR", "ID", "Aliases", "Products", "What", "Why", "Hint"):
+        for k in ("Name", "NameFR", "ID", "Aliases", "Products") + (() if e.get("Source") else ("What", "Why", "Hint")):
             vocab.update(fold(w) for w in words(e.get(k) or ""))
     tools._public_words = vocab
     return vocab
@@ -141,6 +142,15 @@ def _vocabulary(tools):
 
 CLITICS = {"ce", "il", "ils", "elle", "elles", "on", "t", "je", "tu", "nous", "vous", "moi", "toi", "le", "la", "les",
            "lui", "leur", "y", "en"}
+
+
+# what comes right before a quoted word and makes it the user's own: a password, an account, the name of a machine
+NAMES_IT = re.compile(r"(?:[=:]|\b(?:password|passwd|passphrase|mots? de passe|mdp|secret|token|jeton|cle|key|login|username|user|utilisateur|identifiants?|compte|account|ssid|hostname|"
+                      r"nomm\w+|named|appel\w+|called|s'appelle)(?: (?:est|is|etait|was))?)\s*$")
+
+
+# a machine named in quotes ("why is host "Bluejay" unreachable?"): its name stays here, unless the references know the word
+MACHINE = re.compile(r"\b(?:hosts?|hotes?|serveurs?|servers?|machines?|nas|pcs?|vms?|box|routeurs?|routers?|switch(?:es)?|noeuds?|nodes?|reseaux?|networks?|domaines?|domains?|ordinateurs?|computers?|laptops?|conteneurs?|containers?)(?: (?:est|is|du nom de|named|called))?\s*$")
 
 
 def public_terms(question, tools, k=6):
@@ -154,13 +164,20 @@ def public_terms(question, tools, k=6):
     from vint.cli import STOP
     vocab = _vocabulary(tools)
     out, seen = [], set()
+    question = re.sub(r"\[secret[^\]]*\]", " ", redact.redact(question)[0])  # what names a secret is next to it: taken out before anything is picked
+
+    def public(t):  # a name the references know, or a plain word: SRV-PROD01, client42 and 9.6p1 name something of the user's
+        return all(fold(x) in vocab or re.fullmatch(r"[^\W\d_]{2,}\+*", x) for x in t.split())
+    left = []
     for m in QUOTED_TERM.finditer(question):
         t = (m.group(1) or m.group(2)).strip()
-        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t)
-        if re.fullmatch(r"[\w+./ -]{2,40}", t) and fold(t) not in seen and not private:  # quoted, but an address, a host or a path stays here
+        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t) or NAMES_IT.search(fold(question[:m.start()])) or fold(t) not in vocab and MACHINE.search(fold(question[:m.start()]))
+        if re.fullmatch(r"[\w+./ -]{2,40}", t) and fold(t) not in seen and not private and public(t):
             out.append(t)
             seen.add(fold(t))
-    plain = QUOTED_TERM.sub(" ", CVE_RE.sub(" ", RFC_RE.sub(" ", question)))
+        elif not private:
+            left.append(t)  # its public words may still go: "OpenSSH 9.6p1" is a question about OpenSSH
+    plain = " ".join([QUOTED_TERM.sub(" ", CVE_RE.sub(" ", RFC_RE.sub(" ", question))), *left])
     for m in WORD.finditer(plain):
         t, f = m.group(0), fold(m.group(0))
         before = plain[m.start() - 1] if m.start() else " "

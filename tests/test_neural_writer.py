@@ -1,6 +1,7 @@
 """An open model in the place of Vint's own (vint/neural/writer.py): its calls go through Vint's gate and tools, its
 answers through Vint's checks, and nothing answers in its place."""
 import dataclasses
+import time
 
 import pytest
 
@@ -192,6 +193,17 @@ def test_its_answers_go_through_the_same_checks(monkeypatch):
     assert "link" in kinds and "rfc" in kinds and res.status not in ("ok", "verified")
 
 
+def test_its_time_limit_holds_even_when_none_was_asked(monkeypatch):
+    """A profile's limit was only looked at between two tries: one that started just before it went on for minutes."""
+    seen, b = [], brain("Le NAT traduit des adresses.")
+    write = b.answer
+    monkeypatch.setattr(b, "answer", lambda *a, **k: seen.append(b.deadline) or write(*a, **k))
+    monkeypatch.setattr(writer, "_BRAINS", {ENGINE.id: b})
+    t0 = time.time()
+    reasoning.respond(Own(), Tools("fr"), [], "Comment fonctionne le NAT ?", family.get("astral"), "minimal")
+    assert seen and all(d is not None and d <= t0 + family.get("astral").max_time + 5 for d in seen) and b.deadline is None
+
+
 def answer_with(monkeypatch, texts, q, level="medium", pid="zenith", history=()):
     b = brain(*texts)
     monkeypatch.setattr(writer, "_BRAINS", {ENGINE.id: b})
@@ -284,7 +296,6 @@ def test_a_stopped_question_reads_no_network(monkeypatch):
 
 
 def test_no_time_left_no_generation():
-    import time
     b = brain("Le port 22 sert à SSH.")
     b.deadline = time.time() - 0.1
     assert b.answer(Tools("fr"), [], "C'est quoi le port 22 ?") == [] and not b.run.asked and b.cut

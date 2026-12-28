@@ -40,6 +40,8 @@ def detect(f):
     """The subject of a problem the user has, from the folded message; None for a question of knowledge."""
     if re.search(KNOWLEDGE, f) and not re.search(r"\b(?:mon|ma|mes|my|our|je|j'|i)\b", f):
         return None
+    if re.search(r"\b(?:bad gateway|gateway time-?out|(?:error|erreur|http|code) 50[234])\b", f):
+        return None  # a page came back to say so: the name resolves and the network works, the fault is behind the site
     from vint.diag.read import assertions, symptoms
     f = assertions(f)
     for name in ("vpn", "server", "web", "slow", "internet"):
@@ -58,7 +60,9 @@ FACTS = [
                      r"|\bmeme (?:sur|avec) (?:mon|le) (?:telephone|portable|smartphone)\b|\b(?:mon )?(?:telephone|portable|smartphone) (?:non plus|aussi)\b|\ball (?:the )?devices\b|\bno device\b|\beveryone\b|\bevery device\b|\bmy phone (?:too|neither|as well)\b|\bthe whole (?:house|office)\b"),
     ("scope", "one", r"\bseulement (?:sur |avec )?(?:mon|ce|cet|cette|le|la)\b|\buniquement (?:sur |avec )?(?:mon|ce|cet|cette|le|la)\b|\bles autres\b[^.?!,;]{0,30}?\b(?:marchent|fonctionnent|ont (?:internet|acces|du reseau)|vont bien|sont ok|n'ont (?:aucun|pas de) (?:souci|probleme))"
                      r"|\b(?:mon |le )?(?:telephone|portable|smartphone) (?:marche|fonctionne|a internet)\b|\bonly (?:on )?(?:this|my)\b|\bother (?:devices|computers|machines|pcs) (?:work|are fine|have (?:internet|access))\b|\b(?:my )?phone (?:works|is fine|has internet)\b"),
-    ("link", "wifi", r"\b(?:en|par|sur le|via|over|on) wi-?fi\b|\bsans fil\b|\bwireless\b"),
+    ("link", "wifi", r"\b(?:en|par|sur le|via|over|on) wi-?fi\b|\bsans fil\b|\bwireless\b"
+                     # the Wi-Fi itself is what they complain about: they are on it
+                     r"|\bwi-?fi\b[^.?!,;]{0,24}\b(?<!pas )(?<!not )(?:lente?|rame|saccade|coupe|deconnecte|instable|slow|drops?|laggy|unstable)\b"),
     ("link", "cable", r"\b(?:en|par|avec un|avec le|via) (?:cable|ethernet|filaire|rj45)\b|\bfilaire\b|\bwired\b|\b(?:over|via|by|on|with) (?:a |an )?(?:cable|ethernet)\b|\bplugged in\b"),
     ("vpn", "wireguard", r"\bwireguard\b|\bwg-quick\b"), ("vpn", "openvpn", r"\bopenvpn\b"), ("vpn", "ipsec", r"\bipsec\b|\bstrongswan\b|\bikev2\b|\bl2tp\b"),
     ("vpn", "other", r"\bforticlient\b|\banyconnect\b|\bglobalprotect\b"),

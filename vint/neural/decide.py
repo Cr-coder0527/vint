@@ -48,6 +48,7 @@ def issues(t, lang):
     names = t.report.labels("hard", lang)
     out = [("contredit ou introuvable : " if fr else "contradicted or not found: ") + names[i] for i, x in enumerate(t.report.hard) if not known_port(x)]
     out += [("contredit par un document ou une fiche : " if fr else "contradicted by a document or a card: ") + str(x)[:300] for x in contradicted(t)]
+    out += getattr(t, "broken", None) or []
     return out[:6]
 
 
@@ -58,6 +59,13 @@ def doubts(t, lang):
     return [("introuvable dans mes sources : " if lang == "fr" else "not found in my sources: ") + names[i] for i, x in enumerate(t.report.soft) if x in kinds][:4]
 
 
+def enough(t, against, failed, lang):
+    """Why a try needs no other one: it is whole, and neither the tools nor the documents hold anything against it."""
+    if failed or against or cut(t):
+        return ""
+    return "rien dans les outils ni les documents ne contredit cette réponse" if lang == "fr" else "nothing in the tools or the documents contradicts this answer"
+
+
 def verified(t, evidence):
     """Claims backed by passages or cards about the subject, none contradicted, and what was asked is dealt with."""
     c = t.check
@@ -65,11 +73,41 @@ def verified(t, evidence):
         return False
     if any(x.state != "confirmed" and re.search("|".join(DECISIVE), re.sub(r"['’]", " ", fold(x.text))) for x in c.claims):
         return False  # encrypted, in cleartext, open without a password: said, and backed by nothing
-    backed = c.subject_named and not c.counts["contradicted"] and c.claims and c.support >= 0.6 and c.answers
+    backed = c.subject_named and not c.counts["contradicted"] and c.proven and c.answers
     return bool(backed and (t.report.grounded or evidence is not None and evidence.found))
 
 
-def decide(tries, history, question, profile, level, lang, spec, seconds, research, skipped, understanding=None, evidence=None):
+MARKS = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`)|([ \t]+|(?<![\w\]]))(\[\d{1,2}(?:\s*,\s*\d{1,2})*\](?:\s*,?\s*\[\d{1,2}(?:\s*,\s*\d{1,2})*\])*)(?!\()", re.S)
+
+
+def cited(segs, documents, lang, listed=""):
+    """The [n] of an answer, each leading to a source written under it: numbered in the order they come, after the ones
+    of `listed` (the sheet of the official sources, shown on its own). A number no document has is taken out."""
+    docs, used, first = {n: d for n, d, _ in documents}, [], len(re.findall(r"(?m)^\[\d+\]", listed))
+
+    def number(n):
+        d = docs.get(n)
+        if d is not None and d.kind == "computed":
+            return None  # Vint's own calculation, shown above the answer: no document says it
+        if d is None or not d.url and listed and d.kind == "official":
+            return None if d is None or first != 1 else 1
+        if d not in used:
+            used.append(d)
+        return first + used.index(d) + 1
+
+    def mark(m):
+        if m.group(1):
+            return m.group(1)  # a command or a piece of code: its brackets are its own
+        found = dict.fromkeys(x for x in (number(int(n)) for n in re.findall(r"\d+", m.group(3))) if x)
+        return m.group(2) + "".join(f"[{x}]" for x in found) if found else ""
+    out = [{**s, "text": MARKS.sub(mark, s["text"])} if "text" in s else s for s in segs]
+    if used:
+        lines = [f"[{first + i + 1}] {d.label}{', ' + d.section if d.section and d.section not in d.label else ''}{' — ' + d.url if d.url else ''}" for i, d in enumerate(used)]
+        out.append({"text": ("Sources :" if lang == "fr" else "Sources:") + "\n" + "\n".join(lines)})
+    return out
+
+
+def decide(tries, history, question, profile, level, lang, spec, seconds, research, skipped, understanding=None, evidence=None, documents=()):
     from vint.cli import NO_ANSWER
     from vint.reasoning import CANNOT_CONFIRM, GIVES_UP, NOTE_CONTRADICTED, NOTE_UNCONFIRMED, VERIFIED_DATA, Result, _first_card
     whole = [t for t in tries if t.sure > -100]
@@ -86,8 +124,11 @@ def decide(tries, history, question, profile, level, lang, spec, seconds, resear
         data = _first_card(best.segs) or (research.digest(lang, web=False) if research and research.facts else "")
         segs = [s for s in segs if "text" not in s] + [{"text": CANNOT_CONFIRM[lang]}] + ([{"text": VERIFIED_DATA[lang].format(data=data)}] if data else [])
     elif against:
-        status = "unconfirmed"
-        segs.append({"text": NOTE_CONTRADICTED[lang].format(items="; ".join(against[:3]))})
+        status, unmet = "unconfirmed", getattr(best, "broken", None) or []
+        if unmet:  # read before the command, not after it
+            segs.insert(next(i for i, s in enumerate(segs) if "text" in s), {"text": ("**Attention, la commande proposée ne fait pas ce que tu demandes :** " if lang == "fr" else "**Careful, the command below does not do what you ask:** ") + "; ".join(unmet) + "."})
+        if left := [x for x in against if x not in unmet]:
+            segs.append({"text": NOTE_CONTRADICTED[lang].format(items="; ".join(left[:3]))})
     elif GIVES_UP.search(re.sub(r"['’]", " ", fold(words(best)))):
         status = "cannot_confirm"  # it declines, in its own words
     elif verified(best, evidence):
@@ -101,6 +142,8 @@ def decide(tries, history, question, profile, level, lang, spec, seconds, resear
         if left:
             status = "unconfirmed"
             segs.append({"text": NOTE_UNCONFIRMED[lang].format(items=", ".join(x.split(" : " if lang == "fr" else ": ", 1)[1] for x in left))})
+    if whole and any(s.get("text") == words(best) for s in best.segs if "text" in s) and not (against and spec.get("abstain")):
+        segs = cited(segs, documents, lang, research.digest(lang, snippets=status == "unconfirmed") if research and research.shown and status != "cannot_confirm" else "")
     if whole and cut(best) and status != "cannot_confirm":
         segs.append({"text": CUT["fr" if lang == "fr" else "en"]})
     if research and research.shown and status != "cannot_confirm":

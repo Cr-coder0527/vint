@@ -51,12 +51,12 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from vint import agree, certainty, resources, verify
+from vint import agree, certainty, resources, verify, watch, without
 from vint.chat_format import detect_lang
 from vint.family import LEVELS, fold, spec as level_spec
 
 NOTE_UNCONFIRMED = {"fr": "Non confirmé : {items}.", "en": "Not confirmed: {items}."}
-UNCHECKED = {"fr": "aucun de mes essais ne passe mes vérifications", "en": "none of my tries passes my checks"}
+NONE_PASS = {"fr": "aucun de mes essais ne passe mes vérifications", "en": "none of my tries passes my checks"}
 # a try that declines ("ce n'est pas mon domaine", "I would not be reliable"): already an abstention, kept as it is
 GIVES_UP = re.compile(r"\b(?:je ne m occupe que|ce n est pas mon domaine|je ne serais pas fiable|je risquerais d inventer|"
                       r"je prefere ne pas repondre|not my (?:field|domain|area)|i only (?:deal|handle|cover)|"
@@ -126,12 +126,13 @@ class Try:
     check: object = None  # vint.claims.Check: its claims against the passages, coverage, terms, how it reads
     refused: list = field(default_factory=list)  # tool calls turned down (vint/gate.py), with the reason
     numbers: list = field(default_factory=list)  # an open model's generations: tokens, speed, memory (vint/neural/worker.py)
+    broken: list = field(default_factory=list)  # conditions of the user its commands do not meet (vint/neural/conditions.py)
 
 
 @dataclass
 class Result:
     segs: list
-    status: str  # calculated, verified, ok, sourced, clarify, unconfirmed, unsure, cannot_confirm, no_answer
+    status: str  # calculated, judged, guided, unseen, chat, verified, ok, sourced, clarify, unconfirmed, unsure, cannot_confirm, no_answer
     profile: str
     level: str
     tries: list = field(default_factory=list)
@@ -147,6 +148,7 @@ class Result:
     evidence: object = None  # vint.compose.Evidence
     composed: object = None  # vint.compose.Composition, when the answer is made of extracts
     early_stop: str = ""  # why tries stopped before the schedule's end
+    relayed: dict = None  # the automatic choice handed the question over: from, to, why (vint/relay.py)
     diagnostic: dict = field(default_factory=dict)
     problem: object = None  # vint.solve.Solution: the exercise read in the question, solved by calculation
     knowledge: str = ""  # with a problem that also asks for an explanation: the status of that part
@@ -158,6 +160,20 @@ class Result:
     @property
     def report(self):
         return self.tries[self.kept].report if self.tries else verify.Report()
+
+
+SMALL_TALK = re.compile(r"^\s*(?:merci|thanks|thank you|thx|salut|bonjour|bonsoir|hello|hi|hey|coucou|yo|bye|au revoir|a plus|bonne (?:nuit|soiree|journee)|good (?:night|morning|evening)|super|cool|parfait|top|genial|great|nice)\b"
+                        r"|\b(?:t'es qui|tu es qui|qui es[- ]tu|c'est qui vint|who are you|what are you|(?:comment )?tu t'appelles|your name|tu (?:sais|peux) faire quoi|que (?:sais|peux)[- ]tu faire|what can you do|(?:ca|tu) vas? bien|how are you|ca va"
+                        r"|t'es quoi|tu es quoi|(?:quel|which|what) (?:modele|model|ia|ai|llm) (?:de langue |d'ia |language )?(?:tu|you|es|are|do|est|is|utilises?)|(?:tu es|t'es|es[- ]tu|are you) (?:base|based|chatgpt|gpt|claude|qwen|mistral|gemini|(?:un|une|a|an) (?:robot|bot|ia|ai|humain|human|modele|model)))\b")
+
+
+def is_chat(question):
+    """A greeting, thanks, or a question about Vint itself, with nothing else in it."""
+    f = fold(question)
+    if len(f.split()) > 9 or re.search(r"\d", f) or not SMALL_TALK.search(f):
+        return False
+    from vint.host import subject
+    return not subject.services(question)
 
 
 def _first_card(segs):
@@ -198,6 +214,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         problem = exercise(question, history, tools, mode)
     from vint.neural import registry, route
     from vint.neural.writer import brain_for
+    bare = without.is_on(brain)
     brain = brain_for(profile, brain)  # the network this profile writes with; nothing is loaded before it writes
     if not registry.of(profile).own and not route.stands(problem):
         leads, problem = problem, None
@@ -210,7 +227,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         # scan results to interpret: the data computed, the dictionary's cards, the model's explanations, checked
         from vint import scan_explain
         return scan_explain.respond(brain, tools, history, question, profile, level, problem, max_time, hard_deadline,
-                                    mode, research, on_try, on_start, printer_for, on_result, on_prefill, t0)
+                                    mode, research, on_try, on_start, printer_for, on_result, on_prefill, t0, bare)
     own = registry.of(profile).own
     if own and getattr(problem, "left", None) and _of_the_network(problem):
         problem.knowledge = ""  # a question on this very network, for a model that is not given what was computed: said unanswered
@@ -250,7 +267,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         res.diagnostic = diagnostic(res, {})
     tools.lang = res.lang = problem.lang
     res.problem = problem
-    res.status = "clarify" if problem.missing else "abstained" if getattr(problem, "limits", None) and not getattr(problem, "answered", True) else "calculated"
+    res.status = problem.status if getattr(problem, "status", "") else "clarify" if problem.missing else "abstained" if getattr(problem, "limits", None) and not getattr(problem, "answered", True) else "calculated"
     res.seconds = time.time() - t0
     res.diagnostic["calculation"] = problem.as_dict()
     res.diagnostic["status"] = res.status
@@ -288,7 +305,8 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
     t = time.time()
     u = understand_question(question, history, tools, lang, mode)
     timings["understand"] = time.time() - t
-    amb = check_ambiguity(question, u, history, lang, mode)
+    known = not other and without.is_on(brain) and without.error_of(question, lang) is not None  # a message with its card: nothing to ask back
+    amb = None if known else check_ambiguity(question, u, history, lang, mode)
     if amb is not None and not (other and amb.kind == "vague"):  # an open model asks for what is missing by itself
         # several meanings and nothing to choose between them: ask, never guess
         segs = [{"text": amb.text(lang)}]
@@ -297,6 +315,14 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         res = Result(segs, "clarify", profile.id, level, [], 0, 0, time.time() - t0, 0, research, 0, [], lang, u)
         res.diagnostic = diagnostic(res, timings)
         res.diagnostic["ambiguity"] = amb.as_dict()
+        return res
+    if not other and without.is_on(brain):  # no weights here: the dictionaries, or a plain "not without the model"
+        text, status = without.answer(question, tools, lang if lang in without.HELLO else "en", chat=is_chat(question))
+        segs = [{"text": text}]
+        history.append({"user": question})
+        history.append({"assistant": segs})
+        res = Result(segs, status, profile.id, level, [], 0, 0, time.time() - t0, 0, research, 0, [], lang, u)
+        res.diagnostic = diagnostic(res, timings)
         return res
     t = time.time()
     ev = gather_evidence(u, tools, research, lang, mode)
@@ -319,7 +345,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         if not prefill and mode is None:
             prefill = lookups(question, tools, history)
     from vint import cli
-    from vint.neural import decide as opened
+    from vint.neural import conditions, decide as opened
     tries, temp, skipped, early, review = [], brain.temp, 0, "", None
     saved = dict(cli.BUDGET)
     allow = tools.allow
@@ -333,7 +359,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             if tries and deadline and time.time() + per_try > deadline:
                 skipped = len(schedule) - i
                 break
-            brain.deadline = deadline if (hard_deadline and deadline) else None
+            brain.deadline = deadline if deadline and (hard_deadline or other) else None  # an open model writes for minutes: its limit always holds
             if not other:
                 brain.temp = t
                 cli.BUDGET[prompt_level] = min(saved[prompt_level], spec.get("budget", saved[prompt_level]))
@@ -374,6 +400,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             if on_try:
                 on_try(len(tries), len(schedule))
             if other:
+                tr.broken = conditions.broken(question, history, opened.words(tr), lang)
                 against = opened.issues(tr, lang) + opened.doubts(tr, lang)
                 if retry and (against or failed):  # told what is wrong, it writes again
                     schedule, retry = schedule[:i + 1] + retry + schedule[i + 1:], []
@@ -381,7 +408,10 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
             elif i == 0 and retry and (rep.hard or failed):  # low: one more try when the first fails its checks
                 schedule += retry
             i += 1
-            why = "" if other else stop_early(tries, u, ev, len(schedule) - i)
+            if other:  # written again only when something is held against it: a second draft of an answer nothing contradicts is no proof
+                why = opened.enough(tr, against, failed, lang) if i < len(schedule) else ""
+            else:
+                why = stop_early(tries, u, ev, len(schedule) - i)
             if why:
                 early = why
                 skipped = 0
@@ -393,7 +423,7 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         tools.allow = allow
     t = time.time()
     res = (opened.decide if other else _decide)(tries, history, question, profile, level, lang, spec, time.time() - t0, research, skipped,
-                                                understanding=u, evidence=ev)
+                                                understanding=u, evidence=ev, **({"documents": documents} if other else {}))
     timings["decide"] = time.time() - t
     timings["tries"] = sum(x.seconds for x in tries)
     res.early_stop = early
@@ -426,6 +456,7 @@ def understand_question(question, history, tools, lang, mode=None):
     """The question read (vint/understand.py); None for scan reports (tcpcat's modes)."""
     if mode in ("report", "analysis"):
         return None
+    watch.tell("reading")
     try:
         from vint.understand import understand
         return understand(question, history, tools, lang)
@@ -469,7 +500,7 @@ def gather_evidence(u, tools, research, lang, mode=None):
 def _try_passages(tr, ev, research):
     out = list(ev.passages()) if ev else []
     if research is not None and getattr(research, "facts", None):
-        out.append(("official sources", "", research.evidence()))
+        out += [("official sources", url, said) for url, said in research.passages()]
     for s in tr.segs:  # the try's own tool cards
         if "result" in s and s["result"].strip():
             out.append(("tool card", "", s["result"]))
@@ -481,6 +512,7 @@ def check_try(tr, u, ev, tools, question, research=None, premises=None):
         return None
     from vint import claims
     from vint.understand import known_terms
+    watch.tell("checking")
     text = " ".join(x["text"] for x in tr.segs if "text" in x)
     known, _ = known_terms(tools)
     return claims.check_answer(text, u, _try_passages(tr, ev, research), getattr(tools, "rfcs", None),
@@ -620,7 +652,8 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
                       sum(x.tokens for x in tries), research, skipped, [], lang, u, ev_docs, comp)
 
     unchecked = False
-    if not legacy and u is not None and whole:
+    chat = not legacy and is_chat(question)  # "salut", "merci", "t'es qui ?": nothing to check, nothing to doubt
+    if not legacy and u is not None and whole and not chat:
         passing = [x for x in whole if usable(x, u, ev_docs)]
         if not passing:
             res = from_documents()
@@ -657,11 +690,13 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         c = best.check
         # ...and that deal with what was asked: an RFC's card recited for "how does QUIC limit
         # amplification?" is true and about QUIC, and answers nothing
-        backed = c.subject_named and not c.counts["contradicted"] and c.claims and c.support >= 0.6 and c.answers
+        backed = c.subject_named and not c.counts["contradicted"] and c.proven and c.answers
         if status == "verified" and not backed:
             status = "ok"
         elif status == "ok" and backed and (ev_docs is not None and ev_docs.found):
             status = "verified"
+    if chat and whole:
+        status = "chat"
     # agreement between tries is never a proof: an answer the group chose, or one no checker read, is not verified
     if status == "verified" and outvoted is not None and not legacy:
         status = "ok"
@@ -689,6 +724,8 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         ignored = [v for v in ignored if fold(v) == fold(u.main)]
     if not whole:
         status = "no_answer"
+    elif chat:
+        pass
     elif ignored and spec.get("abstain"):
         # no try deals with what the question is about (Multihoming...): say so, never another subject
         segs = [s for s in segs if "text" not in s]
@@ -752,14 +789,17 @@ def _decide(tries, history, question, profile, level, lang, spec, seconds, resea
         status = "cannot_confirm"  # the kept try declines: say it is no answer, in its own words
     elif unchecked and status == "ok" and best.check is not None and not tool_backed(best):
         c0 = best.check
-        if spec.get("abstain") and (not c0.subject_named or not c0.relevant or not c0.first_answers
-                                    or not c0.answers or c0.describes is not None):
+        # at every level: an answer that neither names the subject nor uses one word of what is asked is about something
+        # else (SPF records for "le mot de passe de ma box"), and showing it "unconfirmed" helps nobody
+        elsewhere = bool(u is not None and u.main) and not c0.subject_named and not c0.answers
+        if elsewhere or spec.get("abstain") and (not c0.subject_named or not c0.relevant or not c0.first_answers
+                                                 or not c0.answers or c0.describes is not None):
             # every try leaves the question's subject aside ("IPv4 publique et privée" answered with what IPv6
             # changes): no answer about something else
             segs = [s for s in segs if "text" not in s] + [{"text": NO_INFO[lang].format(items=u.main or "…")}]
             status = "cannot_confirm"
         else:
-            segs.append({"text": NOTE_UNCONFIRMED[lang].format(items=UNCHECKED[lang])})
+            segs.append({"text": NOTE_UNCONFIRMED[lang].format(items=NONE_PASS[lang])})
             status = "unconfirmed"
     c = best.check if checked else None
     # its own words, from nowhere (a tool card is somewhere: what it backs is not replaced by documents)

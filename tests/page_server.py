@@ -2,7 +2,6 @@
 Prints its address, then serves until it is stopped."""
 import os
 import sys
-from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ["VINT_TRACES"] = "off"
@@ -37,6 +36,6 @@ class Worker(web.Worker):
 if __name__ == "__main__":
     w = Worker("", "none", 0.0)
     w.start()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(w))
+    server = web.Server(("127.0.0.1", 0), web.make_handler(w))
     print(f"http://127.0.0.1:{server.server_address[1]}/", flush=True)
     server.serve_forever()

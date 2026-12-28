@@ -159,3 +159,14 @@ def test_online_answer_is_checked_and_sourced(replay, monkeypatch, own_model):
     text = " ".join(s["text"] for s in res.segs if "text" in s)
     assert res.status == "cannot_confirm" and "example.org" not in text and "9.9" not in text
     assert "Je ne peux pas te donner de réponse fiable" in text
+
+
+def test_without_the_network_each_lookup_says_that_nothing_was_sent(tmp_path):
+    from vint import family
+    from vint.online import research
+    from vint.online.fetch import Fetcher
+    q, events = "que dit la CVE-2024-6387 ?", []
+    f = Fetcher(network=False, cache_path=str(tmp_path / "c.sqlite"), log_path=str(tmp_path / "log"))
+    r = research(q, family.analyse(q), max_sources=2, network=False, fetcher=f, web_queries=1, on_step=events.append)
+    done = [e for e in events if e["state"] == "done"]
+    assert done and all(e["how"] == "offline" and not e["found"] for e in done) and not r.network_used

@@ -29,7 +29,7 @@ for x in rows:
     for kind in ("right", "wrong"):
         c = claims.check_answer(x[kind], u, list(ev.passages()) if ev else [], getattr(tools, "rfcs", None), set(known), x["question"])
         ok = c.passed()
-        backed = ok and c.claims and c.support >= 0.6 and c.answers
+        backed = ok and c.proven and c.answers
         n[kind][0 if not ok else 1] += 1
         n[kind][2] += bool(backed)
         if a.show:

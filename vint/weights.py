@@ -1,11 +1,12 @@
 """Find Vint's weights: a directory given on the command line, $VINT_WEIGHTS,
 or the user cache, filled on first use from the GitHub release that holds
-them (WEIGHTS_RELEASE, which only changes with new weights)."""
+them (WEIGHTS_RELEASE, which only changes with new weights). No release holds
+any yet (RELEASED): Vint then runs without its model (vint/without.py)."""
 import os
 import sys
 import urllib.request
 
-from vint import WEIGHTS_RELEASE, __version__
+from vint import RELEASED, WEIGHTS_RELEASE, __version__
 
 REPO = "NycolazSec/vint"
 FILES = ("vint.safetensors", "config.json")
@@ -26,7 +27,7 @@ def weights_file(directory):
 
 
 def resolve(directory=None):
-    """Directory holding the weights and config.json, downloading if needed."""
+    """Directory holding the weights and config.json, downloading if needed; None when there are none to have."""
     for d in (directory, os.environ.get("VINT_WEIGHTS")):
         if d:
             if not (weights_file(d) and os.path.exists(os.path.join(d, "config.json"))):
@@ -35,6 +36,8 @@ def resolve(directory=None):
     d = cache_dir()
     if weights_file(d) and os.path.exists(os.path.join(d, "config.json")):
         return d
+    if not RELEASED:
+        return None
     download(d)
     return d
 

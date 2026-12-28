@@ -35,6 +35,8 @@ if mode == "broken":
     sys.exit(1)
 if mode == "silent":
     time.sleep(60)
+if mode == "slow":
+    time.sleep(1.2)
 send(ready=True, seconds=0.1, memory=1000)
 for line in sys.stdin:
     m = json.loads(line)

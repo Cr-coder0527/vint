@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from vint.family import CVE_RE, fold
 
+OWN_PAGE = re.compile(r"https?://(?:localhost|127\.|\[::1\]|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)", re.I)
 URL_RE = re.compile(r"https?://[^\s)>\]»\"'`]+")
 RFC_IN_TEXT = re.compile(r"\bRFC\s*(\d{1,5})\b", re.I)
 # What a sheet of official facts says, as it could appear in an answer: a
@@ -268,6 +269,8 @@ def check(question, segs, tools, sources_text="", strict_versions=False, extra_t
 
     for url in URL_RE.findall(text):
         url = url.rstrip(".,;")
+        if OWN_PAGE.match(url):
+            continue  # "open http://localhost:3000": the user's own machine, no source to look for
         (r.verified if url in evidence else r.hard).append(("link", url))
     for cve in sorted({c.upper() for c in CVE_RE.findall(text)}):
         (r.verified if cve in evidence.upper() else r.hard).append(("cve", cve))

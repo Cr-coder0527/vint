@@ -21,13 +21,13 @@ from collections import Counter
 import numpy as np
 from tokenizers import Tokenizer
 
-from vint import NAME, __version__
+from vint import NAME, __version__, term
 from vint.chat_format import EFFORTS, detect_lang, render, system_for
 from vint.config import Config
 from vint.weights import resolve, weights_file
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-GREY, CYAN, DIM, BOLD, RESET = "\033[90m", "\033[36m", "\033[2m", "\033[1m", "\033[0m"
+GREY, CYAN, DIM, BOLD, RESET = ("\033[90m", "\033[36m", "\033[2m", "\033[1m", "\033[0m") if sys.stdout.isatty() and not os.environ.get("NO_COLOR") else ("",) * 5
 
 
 def mlx_available():
@@ -346,7 +346,7 @@ def show(segs):
         if k not in ("think", "call", "result", "text"):
             continue  # a drawing's data (vint/topology.py): for the web page
         print({"think": f"{GREY}thinking: {v}{RESET}", "call": f"{CYAN}tool → {v}{RESET}",
-               "result": f"{DIM}{v}{RESET}"}.get(k, v))
+               "result": f"{DIM}{v}{RESET}"}.get(k) or term.shown(v))
 
 
 def answer(brain, tools, history, question, hide_think=False, max_tools=3, effort="medium",
@@ -463,12 +463,16 @@ def answer(brain, tools, history, question, hide_think=False, max_tools=3, effor
 
 
 def exercise(tools, history, question, mode=None):
-    """The Solution of an exercise (vint/solve), None when it is not one or in tcpcat's report modes."""
+    """The Solution of an exercise (vint/solve), else of a question on the user's own services (vint/host).
+    None when it is neither, or in tcpcat's report modes."""
     if mode in ("report", "analysis"):
         return None
+    from vint import host
     from vint.provenance import language
     from vint.solve import solve
-    return solve(question, history, language(question, history, tools.lang))
+    lang = language(question, history, tools.lang)
+    r = solve(question, history, lang)
+    return r if r is not None else host.read(question, history, lang)  # then the user's own machine and services
 
 
 def segments(r):
@@ -532,7 +536,7 @@ def complete(brain, prompt, n=200):
 def main():
     ap = argparse.ArgumentParser(prog="vint", description=f"{NAME}, the network and security assistant of tcpcat.")
     ap.add_argument("question", nargs="*", help="a question (default: a conversation)")
-    ap.add_argument("--weights", "--run", dest="weights", help="weights directory (default: the cache, downloaded on first run)")
+    ap.add_argument("--weights", "--run", dest="weights", help="weights directory (default: the cache; without weights, Vint answers with its exact engines only)")
     ap.add_argument("--backend", choices=["auto", "mlx", "numpy"], default="auto")
     ap.add_argument("--temp", type=float, default=0.5, help="sampling temperature (0 = always the most likely token)")
     ap.add_argument("--hide-think", action="store_true", help="do not show the reasoning")
@@ -591,11 +595,14 @@ def main():
         serve(resolve(a.weights), port=a.port, backend=a.backend, temp=a.temp, effort=a.effort or "medium",
               allow=allow)
         return
-    if a.model or a.reasoning:
+    weights = resolve(a.weights)
+    if weights is None and a.complete:
+        raise SystemExit("vint: --complete needs weights (--weights <directory>), and no version of the model is released yet")
+    if a.model or a.reasoning or weights is None:  # without weights, the exact engines answer (vint/without.py)
         from vint.run_family import main as family_main
         return family_main(a, allow)
     a.effort = a.effort or "medium"
-    brain = Brain(resolve(a.weights), temp=a.temp, backend=a.backend, tokenizer=a.tokenizer)
+    brain = Brain(weights, temp=a.temp, backend=a.backend, tokenizer=a.tokenizer)
 
     if a.complete:
         if a.question:

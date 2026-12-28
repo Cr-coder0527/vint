@@ -72,6 +72,10 @@ META = re.compile(r"^(?:sources?(?: officielles)?(?: consultées)?|recherche web
                   r"official sources|web search|\[\w?\d+\])", re.I)
 
 
+def _shorten(text, room=320):
+    return text if len(text) <= room else re.sub(r"\W*\s\S*$", "", text[:room]) + "…"
+
+
 @dataclass
 class Claim:
     text: str
@@ -79,10 +83,16 @@ class Claim:
     source: str = None  # label of the passage that backs or contradicts it
     support: float = 0.0
     why: str = ""
+    proof: str = ""  # the sentence of the source that says it
+    near: float = 0.0  # how much of the claim that sentence says by itself
 
     def as_dict(self):
         return {"text": self.text[:160], "state": self.state, "source": self.source, "support": round(self.support, 2),
-                "why": self.why}
+                "why": self.why, "proof": _shorten(self.proof), "near": round(self.near, 2), "proven": self.proven}
+
+    @property
+    def proven(self):
+        return self.state == "confirmed" and self.near >= NEAR
 
 
 @dataclass
@@ -127,6 +137,16 @@ class Check:
             return 0.0
         n = self.counts
         return (n["confirmed"] + 0.5 * n["partial"]) / len(self.claims)
+
+    @property
+    def proven(self):
+        """What "verified" asks (both ways to decide, vint/reasoning.py and vint/neural/decide.py): every claim finds
+        its words in one place of a source, not scattered over a page; none is left without a source. A share of
+        backed claims was enough before: an answer with one false sentence out of three was called verified."""
+        if not self.claims or self.counts["contradicted"]:
+            return False
+        held = [c for c in self.claims if c.proven]
+        return len(held) * 3 >= len(self.claims) * 2 and all(c in held or c.state in ("confirmed", "partial") and c.near >= NEAR / 2 for c in self.claims)
 
     @property
     def language(self):
@@ -258,6 +278,29 @@ def split_claims(text):
     return out
 
 
+NEAR = 0.5  # the share of a claim that one place of the source (two sentences in a row) has to say
+
+
+def _places(passage_text):
+    """The sentences, the lines and the cells of a passage, in order."""
+    return [x.strip() for x in re.split(r"\n|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«\"(])|\s\|\s", passage_text or "") if len(x.strip()) >= 8][:400]
+
+
+def proof_in(claim, passage_text, passage_title="", given=frozenset()):
+    """(share, excerpt): the two sentences in a row of a passage that say the most of a claim, or the one line of a
+    card. The title counts for the terms (an article is about its title), never for the excerpt."""
+    lines = _places(passage_text)
+    best, where = 0.0, ""
+    for i, line in enumerate(lines):
+        for part in (line, " ".join(lines[i:i + 2])):
+            s = _support(claim, part, passage_title, given)
+            if s > best + 1e-9:
+                best, where = s, part
+                if part != line and _support(claim, line, passage_title, given) > s - 0.1:
+                    where = line  # the neighbour adds next to nothing: one sentence is easier to read
+    return best, re.sub(r"\s+", " ", where)
+
+
 def _support(claim, passage_text, passage_title="", given=frozenset()):
     """How much of a claim a passage says. `given`: the subject's own names, which any passage about it holds and
     which prove nothing ("SNMP sert à envoyer du courrier" is not backed by a text because it names SNMP)."""
@@ -277,10 +320,23 @@ def _negates(claim, passage_text):
     negative sentence in four would be called wrong.)"""
     f = re.sub(r"['’]", " ", fold(claim))
     if not NEGATED.search(f):
-        return False
+        return _denied(claim, passage_text)
     said = words(claim)
     near = [s for s in sentences(passage_text) if len(said & words(s)) >= 2]
     return not any(NEGATED.search(re.sub(r"['’]", " ", fold(s))) for s in near)
+
+
+DENIES = re.compile(r"\b(?:ne|n|jamais|not|never|cannot|doesn t|don t|isn t|aren t|won t|can t)\b")
+
+
+def _denied(claim, passage_text):
+    """The other way round: "UDP garantit la livraison" where the passage says that it does not. Every sentence that
+    says most of the claim's words says them with a negation."""
+    said = words(claim)
+    if len(said) < 2:
+        return False
+    near = [s for s in _places(passage_text) if len(said & words(s)) * 3 >= len(said) * 2]
+    return bool(near) and all(DENIES.search(re.sub(r"['’]", " ", fold(s))) for s in near)
 
 
 # what changes everything about a service: a source has to say it, sharing the other words is no proof
@@ -320,6 +376,39 @@ def _opposite(claim, passage_text):
             if (shared >= 3 or shared >= 2 and named & techs(s)) and re.search(rf"\b(?:{b})\b", g) and not re.search(rf"\b(?:{a})\b", g):
                 return s.strip()[:200]
     return None
+
+
+# two words that a sentence sets against each other. Which one goes with which is what it says: "bloque les connexions
+# entrantes et autorise les sortantes" has every word of the opposite rule
+AXES = [(r"autoris\w*|accept\w*|laiss\w*|permet\w*|permit\w*|allow\w*|lets?", r"bloqu\w*|refus\w*|interdi\w*|rejet\w*|block\w*|den(?:y|ies|ied)|drops?|reject\w*"),
+        (r"entrante?s?|inbound|incoming|ingress", r"sortante?s?|outbound|outgoing|egress"), (r"prive\w*|private", r"publi\w+"), (r"clients?", r"serveurs?|servers?"),
+        (r"envoi\w*|envoy\w*|sends?|sent|emet\w*", r"recoi\w*|recev\w*|recu\w*|receiv\w*"), (r"sources?", r"destinations?"), (r"montante?s?|uplink|upload\w*", r"descendante?s?|downlink|download\w*"),
+        (r"minim\w*", r"maxim\w*"), (r"rapide\w*|fast\w*", r"lente?\w*|slow\w*"), (r"premiere?s?|first", r"derniere?s?|last")]
+AXES = [tuple(re.compile(rf"\b(?:{x})\b") for x in pair) for pair in AXES]
+CLAUSE = re.compile(r"[,;:.]|\b(?:et|and|mais|but|tandis que|alors que|while|whereas|puis|then|ou|or)\b")
+
+
+def _bound(text):
+    """{(axis, axis): the pairs of sides that a clause puts together}. A clause that denies, or that names both sides, says nothing sure."""
+    out = {}
+    for part in CLAUSE.split(re.sub(r"['’]", " ", fold(text))):
+        if NEGATED.search(part):
+            continue
+        sides = {i: 0 if a.search(part) else 1 for i, (a, b) in enumerate(AXES) if bool(a.search(part)) != bool(b.search(part))}
+        for i in sides:
+            for j in sides:
+                if i < j:
+                    out.setdefault((i, j), set()).add((sides[i], sides[j]))
+    return out
+
+
+def _crossed(claim, passage_text):
+    """Whether a claim puts together what the passage sets apart: it lets in what the passage refuses, with the same words."""
+    said = _bound(claim)
+    if not said:
+        return False
+    there = _bound(passage_text)
+    return any((a, b) not in there[k] and ((a, 1 - b) in there[k] or (1 - a, b) in there[k]) for k, pairs in said.items() if k in there for a, b in pairs)
 
 
 MEASURE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(bits?|octets?|bytes?|ms|millisecondes?|milliseconds?)\b", re.I)
@@ -568,15 +657,23 @@ def check_answer(text, understanding, passages=(), rfcs=None, known=None, questi
             ch.claims.append(Claim(c, "contradicted", opp[0], 0.0, opp[1]))
             ch.contradictions.append(opp[1])
             continue
-        best, label = 0.0, None
+        best, label, seen = 0.0, None, []
         for lab, title, ptext in passages:
             s = _support(c, ptext, title, given)
-            if s >= 0.62 and s > best and (_negates(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared))):
+            turned = s >= 0.62 and s > best and (_negates(c, ptext) or _crossed(c, ptext) or unproved_quality(c, ptext) or (compared and _swapped(c, f"{title}. {ptext}" if title else ptext, compared)))
+            if turned:
                 s = 0.5  # the words are there, not what the claim says with them
+            if s >= 0.38 and not turned:  # nor can that passage be its proof
+                seen.append((s, lab, title, ptext))
             if s > best:
                 best, label = s, lab
         state = "confirmed" if best >= 0.62 else "partial" if best >= 0.38 else "unconfirmed"
-        ch.claims.append(Claim(c, state, label if state != "unconfirmed" else None, best))
+        near, where, source = 0.0, "", label
+        for s, lab, title, ptext in sorted(seen, key=lambda x: -x[0])[:4]:  # the place that says it best, among the passages that say the most
+            n_, w_ = proof_in(c, ptext, title, given)
+            if n_ > near:
+                near, where, source = n_, w_, lab
+        ch.claims.append(Claim(c, state, (source or label) if state != "unconfirmed" else None, best, "", where, near))
     ft = fold(text or "")
     lang = getattr(u, "lang", "fr")
     own = describes.own_words(main, rfcs, lang) if main else frozenset()

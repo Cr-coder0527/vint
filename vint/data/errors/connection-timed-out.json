@@ -1,0 +1,37 @@
+{
+  "id": "connection-timed-out",
+  "says": [
+    "connection timed out",
+    "operation timed out",
+    "connection timeout",
+    "connect timeout",
+    "etimedout",
+    "delai de connexion depasse",
+    "connexion expiree"
+  ],
+  "name": {
+    "EN": "Connection timed out",
+    "FR": "Délai de connexion dépassé"
+  },
+  "means": {
+    "EN": "Nothing came back at all. Usually a firewall that drops in silence (on the server, or at the hosting provider), a wrong address, or a machine that is off.",
+    "FR": "Rien n'est revenu du tout. Le plus souvent un pare-feu qui ignore en silence (sur le serveur, ou chez l'hébergeur), une mauvaise adresse, ou une machine éteinte."
+  },
+  "rules_out": {
+    "EN": "A service that is merely stopped on a reachable machine: that gives \"connection refused\".",
+    "FR": "Un service simplement arrêté sur une machine joignable : cela donne « connexion refusée »."
+  },
+  "check": {
+    "EN": [
+      "Try the port from another network: `nc -vz SERVER PORT`",
+      "On the server, read the firewall's rules: `sudo ufw status verbose` or `sudo nft list ruleset`",
+      "Look at the provider's own firewall (security group), which the server does not show"
+    ],
+    "FR": [
+      "Essaie le port depuis un autre réseau : `nc -vz SERVEUR PORT`",
+      "Sur le serveur, lis les règles du pare-feu : `sudo ufw status verbose` ou `sudo nft list ruleset`",
+      "Regarde le pare-feu de l'hébergeur (groupe de sécurité), que le serveur ne montre pas"
+    ]
+  },
+  "source": "https://man7.org/linux/man-pages/man2/connect.2.html"
+}

@@ -14,6 +14,12 @@ def own_timings(monkeypatch, tmp_path):
     monkeypatch.setattr(resources, "_timing_path", lambda: str(tmp_path / "timing.json"))
 
 
+@pytest.fixture(autouse=True)
+def no_relay(monkeypatch):
+    """The automatic choice never wakes an open model installed on the machine that runs the tests."""
+    monkeypatch.setenv("VINT_RELAY", "off")
+
+
 @pytest.fixture
 def own_model(monkeypatch):
     """Astral and Zenith written by Vint's own model, as in their version 1.0: for the tests that script it."""

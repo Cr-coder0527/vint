@@ -7,10 +7,10 @@ one went wrong. One JSON line per answer:
   failed, its score, time), and the decision (status, the try kept, which
   tries agree with it).
 
-Written to ~/.cache/vint/traces.jsonl (VINT_TRACES: another file, or "off"
-to write none), readable by this user only, moved to traces.jsonl.1 past
-50 MB. Never sent anywhere. It holds the questions asked: delete the file to
-forget them. Passwords, private keys, tokens and other secrets are masked
+Nothing is written unless you ask for it: VINT_TRACES=on writes them to
+~/.cache/vint/traces.jsonl, another value names the file. Readable by this
+user only, moved to traces.jsonl.1 past 50 MB. Never sent anywhere. It holds
+the questions asked: delete the file to forget them. Passwords, private keys, tokens and other secrets are masked
 before anything is written (vint/redact.py).
 """
 import json
@@ -24,11 +24,11 @@ LIMIT = 50 * 2 ** 20
 
 def path():
     p = os.environ.get("VINT_TRACES", "")
-    return p if p and p != "off" else os.path.join(os.path.expanduser("~"), ".cache", "vint", "traces.jsonl")
+    return p if p not in ("", "on", "off") else os.path.join(os.path.expanduser("~"), ".cache", "vint", "traces.jsonl")
 
 
 def enabled():
-    return os.environ.get("VINT_TRACES", "") != "off"
+    return os.environ.get("VINT_TRACES", "") not in ("", "off")
 
 
 def record(res, question, where, analysis=None, why=None, steps=None, legacy=None):
@@ -78,7 +78,7 @@ def write(rec, to=None):
 
 
 def save(res, question, where, **kw):
-    """Write the trace of one answer, unless VINT_TRACES=off; a trace that
+    """Write the trace of one answer, when VINT_TRACES asks for it; a trace that
     cannot be written never stops the answer."""
     if not enabled():
         return

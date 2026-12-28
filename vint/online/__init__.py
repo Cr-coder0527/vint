@@ -164,15 +164,19 @@ class Research:
     def network_used(self):
         return any(e["from"] == "network" for e in self.events)
 
-    def evidence(self):
+    def passages(self):
+        """(address, what it says, one fact a line) of each source: two sources never prove a sentence together."""
         out = []
         for s in self.sources:
-            out.append(s.url)
-            out += [render(f, "en") for f in s.facts] + [render(f, "fr") for f in s.facts]
+            said = [render(f, lang) for lang in ("en", "fr") for f in s.facts]
             for f in s.facts:
-                out += [x.get("link", "") for x in f.get("items", [])] + [x.get("id", "") for x in f.get("top", [])]
-                out += [x.get("id", "") for x in f.get("latest", [])]
-        return " ".join(out)
+                said += [x.get("link", "") for x in f.get("items", [])] + [x.get("id", "") for x in f.get("top", [])]
+                said += [x.get("id", "") for x in f.get("latest", [])]
+            out.append((s.url, "\n".join(x for x in said if x)))
+        return out
+
+    def evidence(self):
+        return " ".join(f"{url} {said}" for url, said in self.passages()).replace("\n", " ")
 
     def digest(self, lang, web=True, snippets=False):
         """The sheet shown after the answer; web=False keeps the official sources only,
@@ -375,6 +379,12 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
         plan += [functools.partial(S.certfr, f, software=software), functools.partial(S.nvd_recent, f, software),
                  functools.partial(S.kev, f, software=software)]
     res = Research(terms=terms, network=network)
+
+    def how(src):  # "none" without the network: it was not looked for outside, and the page says so
+        if not network and (src is None or src.how in ("none", "error") and not src.facts):
+            return "offline"
+        return "error" if src is None else src.how
+
     for step in plan:
         if len(res.sources) >= max_sources:
             break
@@ -386,7 +396,7 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
             src = None
         if src and src.facts:
             res.sources.append(src)
-        step_event({**ev, "state": "done", "found": bool(src and src.facts), "how": src.how if src else "error"})
+        step_event({**ev, "state": "done", "found": bool(src and src.facts), "how": how(src)})
     if web_queries > 0:
         queries = list(terms["cve"][:2])
         subject = _subject_query(terms, software, tools)
@@ -404,7 +414,7 @@ def research(question, analysis, tools=None, max_sources=1, contradictions=False
                 src = S.web(f, q)
             except Exception:  # an answer that is not what SearXNG sends: skipped
                 src = None
-            step_event({"kind": "web", "what": q, "state": "done", "how": src.how if src else "error",
+            step_event({"kind": "web", "what": q, "state": "done", "how": how(src),
                         "found": bool(src and src.facts and src.facts[0]["results"]),
                         "n": len(src.facts[0]["results"]) if src and src.facts else 0})
             if src is None:

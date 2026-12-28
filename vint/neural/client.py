@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 
+from vint import watch
 from vint.neural import registry
 
 IDLE = float(os.environ.get("VINT_ENGINE_IDLE") or 600)  # seconds without a question before the memory is given back
@@ -59,12 +60,17 @@ def free_memory():
     return int(page.group(1)) * sum(pages) if page and pages else None
 
 
+def _left(until):
+    """Seconds left before `until`, for a lock: -1, without limit, when there is none."""
+    return -1 if until is None else max(0.0, until - time.time())
+
+
 class Client:
     """One model's process. generate() is for one thread at a time; the others wait for it."""
 
     def __init__(self, engine, command=None, idle=IDLE, load=LOAD, stuck=STUCK, memory=free_memory):
         self.engine, self.command, self.idle, self.load, self.stuck, self.memory = engine, command, idle, load, stuck, memory
-        self.proc, self.messages, self.ready, self.n = None, None, None, 0
+        self.proc, self.messages, self.ready, self.n, self.since = None, None, None, 0, 0.0
         self.lock, self.timer = threading.RLock(), None
 
     @property
@@ -91,25 +97,49 @@ class Client:
         if short():
             raise EngineError(e, "memory", need=e.memory * ROOM, free=free)
 
-    def start(self):
+    def start(self, until=None, on_text=None):
+        """What the worker said when it was ready. None when `until` passed first: the model goes on loading, for the
+        next question."""
         with self.lock:
             if self.running:
-                return self.ready
-            with _LOADING:
-                return self._load()
+                return self.ready or self._wait(until, on_text)
+            if not _LOADING.acquire(timeout=_left(until)):
+                return None
+            try:
+                return self._load(until, on_text)
+            finally:
+                _LOADING.release()
 
-    def _load(self):
+    def _load(self, until=None, on_text=None):
         """Loads the model, once any other open model has left the memory: two do not fit."""
         for other in list(_CLIENTS.values()):
-            if other is not self and other.running:
-                with other.lock:  # its answer ends first
-                    other.stop()
+            while other is not self and other.running:  # its answer ends first; looked at again, since its process may
+                if until is not None and time.time() >= until:  # end by itself while its owner waits for _LOADING
+                    return None
+                if other.lock.acquire(timeout=0.2):
+                    try:
+                        other.stop(5 if until is None else min(5, _left(until)))
+                    finally:
+                        other.lock.release()
+        if until is not None and time.time() >= until:
+            return None
         self.check()
+        watch.tell("waking")
         self.proc = subprocess.Popen(self.command or [registry.python(), "-u", WORKER, self.engine.path], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         self.messages = queue.Queue()
         threading.Thread(target=self._read, args=(self.proc, self.messages), daemon=True).start()
-        m = self._next(self.load)
+        self.since = time.time()
+        return self._wait(until, on_text)
+
+    def _wait(self, until, on_text):
+        m = {}
+        while m == {} and time.time() < self.since + self.load:
+            if until is not None and time.time() >= until:
+                return None
+            if on_text:
+                on_text("")  # the page's Stop button
+            m = self._next(min(1.0, self.since + self.load - time.time(), _left(until) if until is not None else 1.0))
         if not m or not m.get("ready"):
             self.stop()
             raise EngineError(self.engine, "load", detail=(m or {}).get("error") or "timeout")
@@ -145,12 +175,20 @@ class Client:
         until = time.time() + options["max_seconds"] if options.get("max_seconds") is not None else None
         if on_text:
             on_text("")  # already stopped: nothing is loaded for it
-        with self.lock:
+        if not self.lock.acquire(timeout=_left(until)):
+            return "", dict(LATE)
+        try:
             self._rest(None)
-            self.start()
+            try:
+                ready = self.start(until, on_text)
+            except EngineError:
+                raise
+            except BaseException:  # stopped while the model was loading
+                self._rest(self.idle)
+                raise
             if until is not None:
                 options["max_seconds"] = until - time.time()
-                if options["max_seconds"] <= 0:
+                if ready is None or options["max_seconds"] <= 0:
                     self._rest(self.idle)
                     return "", dict(LATE)
             self.n += 1
@@ -190,6 +228,8 @@ class Client:
                 raise
             finally:
                 self._rest(self.idle)
+        finally:
+            self.lock.release()
 
     def _rest(self, seconds):
         if self.timer:
@@ -207,8 +247,8 @@ class Client:
             finally:
                 self.lock.release()
 
-    def stop(self):
-        """Ends the process; its memory goes back to the system."""
+    def stop(self, grace=5):
+        """Ends the process; its memory goes back to the system. `grace`: seconds it has to end by itself."""
         p, self.proc, self.ready = self.proc, None, None
         if self.timer:
             self.timer.cancel()
@@ -217,7 +257,7 @@ class Client:
             return
         try:
             p.stdin.close()
-            p.wait(timeout=5)
+            p.wait(timeout=grace)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             p.kill()
             p.wait()

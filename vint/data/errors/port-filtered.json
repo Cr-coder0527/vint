@@ -1,0 +1,41 @@
+{
+  "id": "port-filtered",
+  "says": [
+    "is filtered",
+    "shows filtered",
+    "says filtered",
+    "state filtered",
+    "port filtered",
+    "filtered port",
+    "filtered ports",
+    "est filtre",
+    "est filtered",
+    "port filtre",
+    "ports filtres"
+  ],
+  "name": {
+    "EN": "A port shown as \"filtered\"",
+    "FR": "Un port « filtered » (filtré)"
+  },
+  "means": {
+    "EN": "The scanner got no answer that settles it: something on the way, nearly always a firewall, drops the packets. It cannot tell whether a program listens behind.",
+    "FR": "Le scanner n'a reçu aucune réponse qui tranche : quelque chose sur le chemin, presque toujours un pare-feu, ignore les paquets. Il ne peut pas dire si un programme écoute derrière."
+  },
+  "rules_out": {
+    "EN": "A plain \"closed\" port: that one answers, to refuse.",
+    "FR": "Un simple port « closed » (fermé) : lui répond, pour refuser."
+  },
+  "check": {
+    "EN": [
+      "On the machine itself, see whether something listens: `sudo ss -ltnp`",
+      "Read the firewall's rules there: `sudo ufw status verbose` or `sudo nft list ruleset`",
+      "Scan again from another network: the filter may be on the way, not on the machine"
+    ],
+    "FR": [
+      "Sur la machine elle-même, regarde si quelque chose écoute : `sudo ss -ltnp`",
+      "Lis les règles de son pare-feu : `sudo ufw status verbose` ou `sudo nft list ruleset`",
+      "Scanne à nouveau depuis un autre réseau : le filtre est peut-être sur le chemin, pas sur la machine"
+    ]
+  },
+  "source": "https://nmap.org/book/man-port-scanning-basics.html"
+}

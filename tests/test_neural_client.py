@@ -1,6 +1,7 @@
 """The process that runs an open model (vint/neural): started when needed, stopped when idle, never replaced."""
 import os
 import sys
+import threading
 import time
 
 import pytest
@@ -161,3 +162,61 @@ def test_a_bench_that_holds_the_memory_is_asked_to_give_it_back(monkeypatch, tmp
     with pytest.raises(EngineError) as e:
         c.start()
     assert e.value.code == "memory" and not c.running
+
+
+def test_the_time_limit_holds_while_the_model_loads_and_the_next_question_gets_it():
+    c = make("slow")
+    t = time.time()
+    text, numbers = ask(c, "hello", max_seconds=0.3)
+    assert text == "" and numbers["finish"] == client.LATE["finish"] and time.time() - t < 1.0
+    assert c.running  # it goes on loading
+    pid = c.proc.pid
+    assert ask(c, "hello", max_seconds=5)[0] == "w0 w1 w2 " and c.proc.pid == pid
+    c.stop()
+
+
+def test_stop_is_heard_while_the_model_loads():
+    c, t = make("slow", idle=0.2), time.time()
+
+    def stop(x):
+        if time.time() - t > 0.2:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        ask(c, "hello", on_text=stop)
+    end = time.time() + 5
+    while c.running and time.time() < end:
+        time.sleep(0.05)
+    assert not c.running  # and its memory comes back
+
+
+def test_two_models_never_wait_for_each_other(monkeypatch):
+    """One holds the right to load and waits for the other to finish; the other's process ends, and it wants to load."""
+    a, b = make(), make()
+    monkeypatch.setattr(client, "_CLIENTS", {"a": a, "b": b})
+    b.start()
+    done = []
+    with b.lock:
+        t = threading.Thread(target=lambda: done.append(ask(a, "hello")[0]), daemon=True)
+        t.start()
+        time.sleep(0.4)  # a holds _LOADING and waits for b
+        assert not done
+        b.proc.kill()
+        b.proc.wait()
+        t.join(5)  # b still holds its lock
+        assert done == ["w0 w1 w2 "]
+    a.stop()
+    b.stop()
+
+
+def test_a_model_that_is_slow_to_leave_does_not_cost_more_than_the_limit(monkeypatch):
+    a, b = make(), make()
+    monkeypatch.setattr(client, "_CLIENTS", {"a": a, "b": b})
+    b.start()
+    with b.lock:
+        out, t = [], time.time()
+        th = threading.Thread(target=lambda: out.append(ask(a, "hello", max_seconds=0.5)), daemon=True)
+        th.start()
+        th.join(5)
+    assert out and out[0][1]["finish"] == client.LATE["finish"] and time.time() - t < 1.5 and not a.running
+    b.stop()

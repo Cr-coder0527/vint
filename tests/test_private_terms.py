@@ -46,3 +46,18 @@ def test_an_exercise_never_searches_online(q, monkeypatch):
     monkeypatch.setattr(run_family, "research_for", no)
     choice, analysis, res = run_family.answer_question(None, T, [], q, model="zenith", online=True)
     assert res.status == "calculated"
+
+
+@pytest.mark.parametrize("q, kept, sent", [
+    ('Pourquoi Redis refuse password="CitronNuit742" ?', "citron", "Redis"), ('C\'est quoi "SRV-PROD01" ?', "srv", ""), ('Une faille dans "OpenSSH 9.6p1" ?', "9.6", "OpenSSH"),
+    ('erreur dans "conf/client42/access" avec nginx', "client42", "nginx"), ("mot de passe « soleil » pour Redis", "soleil", "Redis"), ('mon serveur nommé "atlas" fait tourner Redis', "atlas", "Redis"),
+    ("Comment installer « Proxmox » ?", "zzz", "Proxmox"),
+])
+def test_a_quoted_word_goes_out_only_when_it_is_public(q, kept, sent):
+    out = " ".join(public_terms(q, T))
+    assert kept not in out.lower() and sent in out, out
+
+
+@pytest.mark.parametrize("q", ['Why is host "Bluejay" unreachable?', "Pourquoi le serveur « Bluejay » ne répond plus ?", 'My machine called "Bluejay" is slow'])
+def test_a_machine_named_in_quotes_stays_here(q):
+    assert "bluejay" not in " ".join(public_terms(q, T)).lower()

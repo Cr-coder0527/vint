@@ -24,6 +24,8 @@ import socket
 import subprocess
 import tempfile
 
+from vint import watch
+
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -189,7 +191,7 @@ PORT_FIELDS = ("Ports", "UDP")
 # words around a service name that are not part of it: "NTP server", "le protocole DHCP"
 SERVICE_WORDS = {"server", "serveur", "service", "services", "protocol", "protocole", "daemon", "the", "le", "la", "les", "l"}
 # the registry's own names, when they are not the usual one
-IANA_NAMES = {"dhcp": ("bootps", "bootpc"), "bootp": ("bootps", "bootpc"), "dns": ("domain",), "snmp": ("snmp", "snmptrap")}
+IANA_NAMES = {"dhcp": ("bootps", "bootpc"), "bootp": ("bootps", "bootpc"), "dns": ("domain",), "snmp": ("snmp", "snmptrap"), "whois": ("nicname",)}
 
 
 SCAN_MAX_PORTS = 1000
@@ -211,6 +213,10 @@ class Tools:
         self.fmt = fmt
         self.dict = json.load(open(os.path.join(DATA, "dictionary.json"), encoding="utf-8"))
         self._apply_fixes(None if fmt >= 2 else PORT_FIELDS)
+        # services tcpcat does not know yet (training/build_services_more.py); tcpcat's own card always comes first
+        with open(os.path.join(DATA, "dictionary_more.json"), encoding="utf-8") as f:
+            known = {e["ID"] for e in self.dict}
+            self.dict += [e for e in json.load(f) if e["ID"] not in known]
         self.by_key = {}
         for e in self.dict:
             for k in [e["ID"], e["Name"], e["NameFR"]] + (e["Aliases"] or []) + (e["Products"] or []):
@@ -336,8 +342,8 @@ class Tools:
             return "", []
         names = IANA_NAMES.get(words[0], (words[0],))
         if self._by_iana_name is None:
-            self._by_iana_name = {}
-            for (n, proto), found in sorted(self.etc.items()):
+            self._by_iana_name = {}  # the registry itself, never the machine's /etc/services: the answer names IANA
+            for (n, proto), found in sorted(self._iana_registry().items()):
                 for x in found:
                     self._by_iana_name.setdefault(x.lower(), []).append(f"{n}/{proto}")
         ports = [p for x in names for p in self._by_iana_name.get(x, [])]
@@ -578,6 +584,7 @@ class Tools:
             with open(scope, "w") as f:
                 f.write("\n".join(self.allow) + "\n")
             cmd = [exe, target, "-sT", "-sV", "-Pn", "--scope-file", scope, "-j", out] + (["-p", spec] if spec else [])
+            watch.tell("scanning")
             try:
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
                 report = json.load(open(out, encoding="utf-8"))

@@ -1,0 +1,34 @@
+{
+  "id": "no-route-to-host",
+  "says": [
+    "no route to host",
+    "ehostunreach",
+    "aucun chemin d'acces pour atteindre l'hote",
+    "aucune route vers l'hote"
+  ],
+  "name": {
+    "EN": "No route to host",
+    "FR": "Aucune route vers l'hôte"
+  },
+  "means": {
+    "EN": "A router, or your own machine, said the address cannot be reached: on the local network, nobody owns that address. Some firewalls refuse with the same message (firewalld does by default).",
+    "FR": "Un routeur, ou ta propre machine, dit que l'adresse est injoignable : sur le réseau local, personne ne porte cette adresse. Certains pare-feu refusent avec le même message (firewalld le fait par défaut)."
+  },
+  "rules_out": {
+    "EN": "A wrong password or key: the connection never got that far.",
+    "FR": "Un mauvais mot de passe ou une mauvaise clé : la connexion n'est pas allée jusque-là."
+  },
+  "check": {
+    "EN": [
+      "See which way the packets take: `ip route get ADDRESS`",
+      "On the same network, see whether the address answers: `ip neigh show ADDRESS` after a ping",
+      "On a server with firewalld: `sudo firewall-cmd --list-all`"
+    ],
+    "FR": [
+      "Regarde par où passent les paquets : `ip route get ADRESSE`",
+      "Sur le même réseau, regarde si l'adresse répond : `ip neigh show ADRESSE` après un ping",
+      "Sur un serveur avec firewalld : `sudo firewall-cmd --list-all`"
+    ]
+  },
+  "source": "https://man7.org/linux/man-pages/man7/ip.7.html"
+}

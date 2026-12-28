@@ -13,10 +13,11 @@ export async function open(url, {width = 1280, height = 900, scale = 1, lang = "
   const ws = await new Promise((ok, no) => { let s = ""; chrome.stderr.on("data", d => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); chrome.on("exit", () => no(new Error("Chrome did not start: " + s))); });
   const port = new URL(ws).port, tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === "page"), sock = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise(ok => sock.onopen = ok);
-  let id = 0; const wait = new Map(), errors = [];
+  let id = 0; const wait = new Map(), heard = new Map(), errors = [];
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
     if (d.id) { const w = wait.get(d.id); wait.delete(d.id); d.error ? w[1](new Error(d.error.message)) : w[0](d.result); }
+    if (heard.has(d.method)) heard.get(d.method)(d.params);
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++id, [ok, no]); sock.send(JSON.stringify({id, method, params})); });
@@ -28,6 +29,7 @@ export async function open(url, {width = 1280, height = 900, scale = 1, lang = "
   await send("Page.navigate", {url}); await sleep(700);
   const page = {
     errors, send,
+    on(method, f) { heard.set(method, f); },
     async run(f, ...args) {
       const r = await send("Runtime.evaluate", {expression: typeof f === "string" ? f : `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true});
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

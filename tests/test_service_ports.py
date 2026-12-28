@@ -22,12 +22,28 @@ def test_only_port_fields_are_fixed_in_format_1():
 
 def test_a_service_outside_the_dictionary_gets_its_iana_ports():
     t = Tools("en", fmt=1)
-    out = t.service("NTP server")
-    assert out.startswith('"NTP server" is not in tcpcat\'s dictionary')
-    assert "IANA registry ntp: 123/tcp, 123/udp" in out
-    assert "IANA registry syslog: 514/udp" in t.service(" syslog server")
-    assert "dhcp (bootps, bootpc): 67/tcp, 67/udp, 68/tcp, 68/udp" in t.service("le protocole DHCP")
-    assert "registre IANA tftp : 69/tcp, 69/udp" in Tools("fr", fmt=1).service("tftp")
+    out = t.service("gopher server")
+    assert out.startswith('"gopher server" is not in tcpcat\'s dictionary')
+    assert "IANA registry gopher: 70/tcp, 70/udp" in out
+    assert "whois (nicname): 43/tcp, 43/udp" in t.service("le protocole whois")
+    assert "registre IANA finger : 79/tcp, 79/udp" in Tools("fr", fmt=1).service("finger")
+
+
+def test_the_machines_own_list_of_ports_changes_nothing(monkeypatch):
+    # Debian and Ubuntu name port 43 "whois", IANA names it "nicname"
+    monkeypatch.setattr(Tools, "_etc_services", lambda self: {(43, "tcp"): ["whois"], (79, "tcp"): ["finger"]})
+    t = Tools("en", fmt=1)
+    assert "whois (nicname): 43/tcp, 43/udp" in t.service("whois")
+    assert "finger: 79/tcp, 79/udp" in t.service("finger")
+
+
+def test_the_services_added_to_the_dictionary_have_their_card():
+    t = Tools("en", fmt=1)
+    for name, port in (("NTP", "123/udp"), ("syslog", "514/udp"), ("DHCP", "67/udp"), ("tftp", "69/udp"), ("jellyfin", "8096"), ("proxmox", "8006")):
+        assert port in t.service(name), name
+    first = [e for e in t.dict if 9090 in (e["Ports"] or [])]
+    assert first[0]["ID"] == "prometheus"  # on a port two services use, tcpcat's own card comes first
+    assert all(e["Source"].startswith("https://") for e in t.dict if "Source" in e)
 
 
 def test_no_iana_line_without_a_single_known_name():
@@ -38,9 +54,9 @@ def test_no_iana_line_without_a_single_known_name():
 
 def test_a_risk_level_no_card_gives_is_a_hard_problem():
     tools = Tools("fr", fmt=1)
-    q = "Quel port utilise NTP ?"
-    segs = [{"call": "service(\"ntp\")", "result": tools.service("ntp")},
-            {"text": "NTP ne devrait jamais être joignable depuis Internet (risque élevé). Le port 123/udp : NTP."}]
+    q = "Quel port utilise gopher ?"
+    segs = [{"call": "service(\"gopher\")", "result": tools.service("gopher")},
+            {"text": "Gopher ne devrait jamais être joignable depuis Internet (risque élevé). Le port 70/tcp : gopher."}]
     assert ("risk_unbacked", "eleve") in verify.check(q, segs, tools).hard
 
 

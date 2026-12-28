@@ -247,6 +247,12 @@ def _damerau1(a, b):
     return False
 
 
+# acronyms of every home and office network, which few RFC titles name: typed in lower case, they are still acronyms. None
+# is a word in French or English ("ips" are addresses, "stp" is "s'il te plaît")
+EVERYDAY = {fold(x): x for x in ("VLAN", "WLAN", "SSID", "BSSID", "WPA", "WPA2", "WPA3", "WEP", "PoE", "DDNS", "CGNAT", "FTTH", "ADSL", "VDSL",
+                                 "DMZ", "RDP", "SMB", "SFTP", "FTPS", "IMAP", "POP3", "VRRP", "HSRP", "LACP", "RSTP", "NVMe", "RJ45", "VPS")}
+
+
 # ------------------------------------------------------------------ entities
 def entities(question, tools=None):
     shown, counts = known_terms(tools)
@@ -273,6 +279,8 @@ def entities(question, tools=None):
         elif tok.islower() and key_of(tok) in shown and len(tok) >= 3 and counts[key_of(tok)] >= 5 \
                 and f not in STOPLIKE and not _a_word(key_of(tok)):
             kind, text = "acronym", shown[key_of(tok)]  # "ospf" typed in lower case
+        elif f in EVERYDAY and tok == tok.lower():
+            kind, text = "acronym", EVERYDAY[f]
         elif tok[0].isupper() and tok[1:].islower() and pos not in starts and f not in STOPLIKE and len(tok) >= 4 \
                 and f not in ASSISTANT and not GREETED.search(norm(question[:pos])):
             kind = "name"  # a name inside the sentence: Dijkstra, Juniper, Multihoming
@@ -282,7 +290,7 @@ def entities(question, tools=None):
         if kind is None:
             continue
         if kind == "acronym":  # "TLS 1.3", "HTTP 2": the version is part of the name
-            v = re.match(r"\s+(?:v(?:ersion)?\s*)?(\d(?:\.\d)?)(?![\d.])", question[m.end():])
+            v = re.match(r"\s+(?:v(?:ersion)?\s*)?(\d(?:\.\d)?" + ("E?" if text == "Wi-Fi" else "") + r")(?![\d.])", question[m.end():])
             if v and not re.match(r"\s+\d{2,}", question[m.end():]):
                 text = f"{text} {v.group(1)}"
         k = key_of(text)
@@ -473,6 +481,10 @@ def _shown_in(text, e):
     return m.group(0) if m else e.text
 
 
+# "wifi 7", "wifi6e": the generation, written as the documents write it; not "wifi 5 GHz", nor a count ("wifi 6 bornes")
+WIFI_N = re.compile(r"\bwi-?fi\s?([4-8])(e)?\b(?!\s*(?:[,.]\d|ghz|g\b|mhz|fois|(?!(?:dans|sans|vs|versus|plus|moins|mais|pas|alors|depuis|sous|vers|chez|is|was|does|has|as)\b)[a-zà-ÿ]+s\b))", re.I)
+
+
 def _drop_parts(inside):
     phrases = [e for e in inside if e.kind == "phrase"]
     parts = {p for e in phrases for p in e.parts}
@@ -484,6 +496,7 @@ def understand(question, history=(), tools=None, lang=None):
     from vint import provenance
     whole = question
     question = provenance.declared(whole, history)  # a pasted passage names no subject of the user's (vint/provenance.py)
+    question = WIFI_N.sub(lambda m: f"Wi-Fi {m[1]}{(m[2] or '').upper()}", question)
     lang = lang or provenance.language(whole, history, "fr")
     ents = entities(question, tools)
     u = Understanding(question, lang)
