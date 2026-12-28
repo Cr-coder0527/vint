@@ -149,6 +149,10 @@ NAMES_IT = re.compile(r"(?:[=:]|\b(?:password|passwd|passphrase|mots? de passe|m
                       r"nomm\w+|named|appel\w+|called|s'appelle)(?: (?:est|is|etait|was))?)\s*$")
 
 
+# a machine named in quotes ("why is host "Bluejay" unreachable?"): its name stays here, unless the references know the word
+MACHINE = re.compile(r"\b(?:hosts?|hotes?|serveurs?|servers?|machines?|nas|pcs?|vms?|box|routeurs?|routers?|switch(?:es)?|noeuds?|nodes?|reseaux?|networks?|domaines?|domains?|ordinateurs?|computers?|laptops?|conteneurs?|containers?)(?: (?:est|is|du nom de|named|called))?\s*$")
+
+
 def public_terms(question, tools, k=6):
     """The words of a question that may be searched on the Internet, in its order:
     those of the public vocabulary shipped with Vint (Multihoming, All-Active, VXLAN,
@@ -167,7 +171,7 @@ def public_terms(question, tools, k=6):
     left = []
     for m in QUOTED_TERM.finditer(question):
         t = (m.group(1) or m.group(2)).strip()
-        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t) or NAMES_IT.search(fold(question[:m.start()]))
+        private = any(rx.search(" " + t) for _, rx in BLOCKED) or DOMAIN.search(t) or redact.has_secret(t) or NAMES_IT.search(fold(question[:m.start()])) or fold(t) not in vocab and MACHINE.search(fold(question[:m.start()]))
         if re.fullmatch(r"[\w+./ -]{2,40}", t) and fold(t) not in seen and not private and public(t):
             out.append(t)
             seen.add(fold(t))

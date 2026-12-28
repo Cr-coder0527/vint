@@ -56,3 +56,8 @@ def test_an_exercise_never_searches_online(q, monkeypatch):
 def test_a_quoted_word_goes_out_only_when_it_is_public(q, kept, sent):
     out = " ".join(public_terms(q, T))
     assert kept not in out.lower() and sent in out, out
+
+
+@pytest.mark.parametrize("q", ['Why is host "Bluejay" unreachable?', "Pourquoi le serveur « Bluejay » ne répond plus ?", 'My machine called "Bluejay" is slow'])
+def test_a_machine_named_in_quotes_stays_here(q):
+    assert "bluejay" not in " ".join(public_terms(q, T)).lower()

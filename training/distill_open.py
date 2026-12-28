@@ -13,7 +13,7 @@ first one to three sentences of a paragraph, copied as they are (span()). The op
 and writes one question that they answer, in their language. Nothing in the data is written by Claude or Codex: this
 file only tells the model what to do and gives it no example to copy.
 
-Why: Codex read 60 kept rows of each version on 2026-12-27 (runs/vint30/DISCUSSIONS.md). When the open model wrote the
+Why: Codex read 60 kept rows of each version on 2026-12-27. When the open model wrote the
 answer (versions 1 and 2), 16 of 60 said what the passage does not. When it picked sentences of the whole passage
 (version 3), 8 of 60 questions asked or assumed what the sentences do not say, and 13 were off topic or broken text
 (lists flattened, a pronoun that points to an earlier sentence). This version (4) did worse: 18 of 60, most of them a

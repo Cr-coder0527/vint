@@ -200,8 +200,8 @@ answer is shown with that warning.
 
 ## 5. Diagnostic
 
-`Result.diagnostic` (also in `~/.cache/vint/traces.jsonl` and in the web
-chat's "Diagnostic" block) lists the subject, entities, sub-questions, queries,
+`Result.diagnostic` (also in the web chat's "Diagnostic" block, and in
+`~/.cache/vint/traces.jsonl` when you ask for traces with `VINT_TRACES=on`) lists the subject, entities, sub-questions, queries,
 documents with their scores, the claims of the kept try with their state, the
 reasons for the status and the time of each step. It holds no secret: online
 queries are already limited to public words, and the scan results of a

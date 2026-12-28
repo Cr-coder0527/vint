@@ -34,6 +34,7 @@ One worker thread owns the model (MLX wants its arrays used on the thread
 that made them); requests queue for it. The server listens on 127.0.0.1
 only, unless told otherwise.
 """
+import ipaddress
 import json
 import os
 import queue
@@ -41,6 +42,7 @@ import re
 import select
 import socket
 import threading
+import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -156,19 +158,19 @@ class Worker(threading.Thread):
         self.info = {}
 
     def run(self):
-        from vint import family, resources
+        from vint import family, resources, without
         from vint.cli import LEVELS, Brain
         from vint.neural import figures
         from vint.tools import Tools
         weights, backend, temp, allow = self.args
         self.plan = resources.plan(weights, backend)  # CPU and background priority while a training runs
-        self.brain = Brain(weights, temp=temp, backend=self.plan.backend)
+        self.brain = Brain(weights, temp=temp, backend=self.plan.backend) if weights else without.NoModel()
         self.tools = Tools(allow=allow)
         c = self.brain.c
         params = c.vocab * c.dim + c.layers * (  # tied embeddings, then each layer
-            c.dim * c.dim * 2 + 2 * c.dim * (c.dim // c.heads) * c.kv_heads + 3 * c.dim * c.hidden + 2 * c.dim) + c.dim
+            c.dim * c.dim * 2 + 2 * c.dim * (c.dim // c.heads) * c.kv_heads + 3 * c.dim * c.hidden + 2 * c.dim) + c.dim if weights else 0
         self.info = {"name": NAME, "version": __version__, "backend": self.brain.engine.backend,
-                     "params": f"{params / 1e6:.0f}M", "weights": os.path.basename(os.path.normpath(weights)),
+                     "params": f"{params / 1e6:.0f}M" if weights else "", "weights": os.path.basename(os.path.normpath(weights)) if weights else "",
                      "efforts": list(LEVELS), "context": c.context, "quiet": self.plan.quiet,
                      "models": [{"id": p.id, "title": p.title, "default": p.default_level, "max": p.max_level,
                                  "tools": p.tools["max_calls"], "online": bool(p.online.get("allowed")),
@@ -308,22 +310,53 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 64  # a page asks for its pictures at the same time: with the usual 5 some are refused
 
 
-def make_handler(worker):
+MAX_CHAT = 16 * 2 ** 20  # bytes of one question with its conversation, drawings and pasted scans included
+MAX_WAITING = 8  # questions in the queue
+
+
+def make_handler(worker, served="127.0.0.1"):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, *args):
             pass
 
+        def trusted(self):
+            """Whether this request comes from Vint's own page, or from a program of this machine. A site open in the same
+            browser can send requests here too, and one that points its own name at 127.0.0.1 (DNS rebinding) could read
+            the answers: the name asked for has to be an address or localhost, and a page has to be this one."""
+            host = self.headers.get("Host") or ""
+            try:
+                name = urllib.parse.urlsplit("//" + host).hostname or ""
+                if name != "localhost" and name != served:
+                    ipaddress.ip_address(name)
+            except ValueError:
+                return False
+            origin, site = self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")
+            if self.command == "GET" and not self.path.startswith("/api/"):
+                return True  # the page itself, its pictures: a link from anywhere may open them
+            return origin == f"http://{host}" if origin is not None else site in (None, "same-origin", "none")
+
+        def refused(self):
+            if self.trusted():
+                return False
+            self.close_connection = True  # what the request still holds is not read
+            self._send(403, b"refused: this request does not come from Vint's own page", "text/plain")
+            return True
+
         def _send(self, code, body, ctype):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self):
+            if self.refused():
+                return None
             if self.path in ("/", "/index.html"):
                 from vint import redact
                 with open(PAGE, "rb") as f:  # the secrets the page masks before keeping a conversation: the server's list
@@ -414,6 +447,8 @@ def make_handler(worker):
             self._send(200, json.dumps({"items": kept.items(), "masked": found}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
         def do_POST(self):
+            if self.refused():
+                return None
             if self.path == "/api/memory":
                 return self.memory_op()
             if self.path == "/api/topology":
@@ -423,10 +458,16 @@ def make_handler(worker):
             if self.path != "/api/chat":
                 return self._send(404, b"not found", "text/plain")
             try:
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-                assert str(req.get("question", "")).strip()
-            except (ValueError, AssertionError):
+                n = int(self.headers.get("Content-Length") or 0)
+                if not 0 < n <= MAX_CHAT:
+                    self.close_connection = True
+                    return self._send(413, b"too big", "text/plain")
+                req = json.loads(self.rfile.read(n))
+                assert isinstance(req, dict) and str(req.get("question", "")).strip()
+            except (ValueError, AssertionError, RecursionError):
                 return self._send(400, b"bad request", "text/plain")
+            if worker.jobs.qsize() >= MAX_WAITING:
+                return self._send(503, b"busy: too many questions are waiting", "text/plain")
             worker.ready.wait()
             events, cancelled = queue.Queue(), threading.Event()
             worker.jobs.put((req, events, cancelled))
@@ -459,7 +500,9 @@ def serve(weights, port=8766, host="127.0.0.1", backend="auto", temp=0.5, effort
           allow=None):
     worker = Worker(weights, backend, temp, allow)
     worker.start()
-    server = Server((host, port), make_handler(worker))
+    server = Server((host, port), make_handler(worker, host))
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"Careful: on {host}, every machine that reaches this one can talk to {NAME} and read what it remembers. There is no password.", flush=True)
     url = f"http://{host}:{port}/"
     print(f"{NAME} — {url}  (Ctrl-C to stop)", flush=True)
     if open_browser:
