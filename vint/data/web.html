@@ -2618,8 +2618,9 @@ function modelName() { return model === "auto" ? T.auto[0] : model === "classic"
 function renderModelInfo() {  // the neural model that the chosen profile really writes with
   if (!info) return;
   const p = profiles().find(x => x.id === model), e = p && p.engine && !p.engine.own ? p.engine : null;
-  $("modelInfo").textContent = `${info.name} ${info.version} · ${e ? e.title : info.params} · ${String(info.backend).toUpperCase()}${info.quiet ? (FR ? " · discret" : " · quiet") : ""}`;
-  $("modelInfo").title = e ? `${e.title} · ${paramsText(e)} · ${e.quantization}` : `${info.weights} · context ${info.context}`;
+  const none = info.backend === "engines";  // no weights here: exact engines only (vint/without.py)
+  $("modelInfo").textContent = none && !e ? `${info.name} ${info.version} · ${FR ? "sans modèle : calculs exacts" : "no model: exact engines"}` : `${info.name} ${info.version} · ${e ? e.title : info.params} · ${String(info.backend).toUpperCase()}${info.quiet ? (FR ? " · discret" : " · quiet") : ""}`;
+  $("modelInfo").title = e ? `${e.title} · ${paramsText(e)} · ${e.quantization}` : none ? (FR ? "Le modèle de Vint n'est pas encore publié" : "Vint's model is not released yet") : `${info.weights} · context ${info.context}`;
 }
 function renderComposerBar() {
   renderModelInfo();

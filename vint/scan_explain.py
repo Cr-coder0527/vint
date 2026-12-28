@@ -10,6 +10,7 @@ passes the usual checks (vint/reasoning.py) and says nothing the data contradict
 observations, the context and the recommendations stay those of the calculation and the dictionary.
 Nothing goes online.
 """
+import os
 import time
 
 from vint.solve import scan_context
@@ -68,13 +69,17 @@ def explain(brain, tools, i, scan, profile, level, max_time, hard_deadline, mode
 
 
 def respond(brain, tools, history, question, profile, level, problem, max_time=None, hard_deadline=False, mode=None,
-            research=None, on_try=None, on_start=None, printer_for=None, on_result=None, on_prefill=None, t0=None):
+            research=None, on_try=None, on_start=None, printer_for=None, on_result=None, on_prefill=None, t0=None, bare=False):
     from vint import reasoning
+    from vint.neural import registry
     t0 = t0 or time.time()
     lang = problem.lang
     ctx, scan = problem.analysis, problem.scan
     callbacks = (on_try, on_start, printer_for, on_result, on_prefill)
-    picked = chosen(ctx)
+    engine = registry.of(profile)
+    # no model here (no weights, and no open model either): the data and the dictionary say it all, and nothing is said to be written
+    alone = bare and (engine.own or not os.path.isdir(engine.path))
+    picked = [] if alone else chosen(ctx)
     # the profile's time is for the whole answer: each port gets its share of what is left
     budget = min(x for x in (profile.max_time, max_time) if x) if (profile.max_time or max_time) else None
     done, late = [], []
@@ -86,8 +91,6 @@ def respond(brain, tools, history, question, profile, level, problem, max_time=N
         done.append(explain(brain, tools, i, scan, profile, level, left / (len(picked) - k) if budget else None, hard_deadline, mode,
                             callbacks, lang))
     picked = picked[:len(done)]
-    from vint.neural import registry
-    engine = registry.of(profile)
     who, by = ("le modèle Vint", "the Vint model") if engine.own else (engine.title, engine.title)
     lines = [Statement("### Interprétation" if lang == "fr" else "### Interpretation", "INFERRED")]
     if done:
@@ -108,11 +111,12 @@ def respond(brain, tools, history, question, profile, level, problem, max_time=N
         lines.append(Statement(("Non détaillés, le temps du profil étant écoulé : " if lang == "fr" else "Not detailed, the profile's time being spent: ")
                                + ", ".join(f"{i.name_in(lang)} ({i.label})" for i in late) + ".", "INFERRED"))
     left = [i for i in ctx.groups if i not in picked and i not in late]
-    if left:
+    if left and not alone:
         lines.append(Statement(("Non détaillés ici : " if lang == "fr" else "Not detailed here: ") + ", ".join(f"{i.name_in(lang)} ({i.label})" for i in left) + ".", "INFERRED"))
     if not ctx.items:
         lines.append(Statement("Rien à interpréter : aucun port ouvert." if lang == "fr" else "Nothing to interpret: no open port.", "INFERRED"))
     kept = sum(d["kept"] for d in done)
+    lines = lines if not alone else []
     statements = list(problem.statements)
     slot = problem.slot if problem.slot is not None else len(statements)
     source = (f"Sources : observations = données fournies, lues entrée par entrée ; connaissances = dictionnaire tcpcat ; explications = {who} "
@@ -121,6 +125,11 @@ def respond(brain, tools, history, question, profile, level, problem, max_time=N
               f"Sources: observations = the data given, read entry by entry; knowledge = the tcpcat dictionary; explanations = {by} "
               f"({kept} kept of {len(done)}), compared with the cards and the data; recommendations = the tcpcat dictionary applied to the "
               f"observations; nothing went to the Internet.")
+    if alone:
+        source = ("Sources : observations = données fournies, lues entrée par entrée ; connaissances et recommandations = dictionnaire tcpcat ; "
+                  "aucun modèle n'a écrit ici, rien n'est parti sur Internet." if lang == "fr" else
+                  "Sources: observations = the data given, read entry by entry; knowledge and recommendations = the tcpcat dictionary; "
+                  "no model wrote anything here, nothing went to the Internet.")
     statements = statements[:slot] + lines + statements[slot:-1] + [Statement(source, "INFERRED")]
     text = "\n".join(s.text for s in statements if s.text)
     segs = [{"text": text}]

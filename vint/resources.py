@@ -129,6 +129,9 @@ class Plan:
 
 def plan(directory, backend="auto", max_time=None, hard=False):
     """Where and how one run of Vint goes, and why."""
+    if directory is None:  # no weights: nothing to load, nothing to wait for (vint/without.py)
+        return Plan("engines", False, None, free_memory_mb(), 0, max_time, hard,
+                    ["no model here: exact engines and dictionaries only"])
     notes = []
     found = training_processes()
     quiet = False

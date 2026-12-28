@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from vint import certainty, family, reasoning, relay, resources, trace, watch
+from vint import certainty, family, reasoning, relay, resources, trace, watch, without
 from vint.chat_format import detect_lang
 from vint.neural import figures, network, registry, route
 
@@ -219,7 +219,7 @@ def main(a, allow):
 
     weights = resolve(a.weights)
     plan = resources.plan(weights, a.backend, a.max_time, hard=bool(a.max_time))
-    brain = Brain(weights, temp=a.temp, backend=plan.backend, tokenizer=a.tokenizer)
+    brain = Brain(weights, temp=a.temp, backend=plan.backend, tokenizer=a.tokenizer) if weights else without.NoModel()
     tools = Tools(allow=allow, fmt=a.tool_format)
     state = {"model": a.model or "auto",
              "level": a.reasoning or (family.EFFORT_TO_LEVEL[a.effort] if a.effort else None)}
@@ -248,8 +248,11 @@ def main(a, allow):
         print(answered(res.status, certainty_of(res, tools.lang), careful_of(res)))
         if res.problem is not None:
             origins = sorted({s.origin for s in res.problem.statements})
-            print(f"{DIM}({res.status}, {res.seconds * 1000:.0f} ms, no try of the model{' for the calculation' if n else ''})"
+            print(f"{DIM}({res.status}, {res.seconds * 1000:.0f} ms, no model used{' for the calculation' if n else ''})"
                   + (f"\n  {res.problem.method}; checked: {res.problem.checked or 'no'}; origins: {', '.join(origins)}" if a.explain else "") + RESET)
+            return
+        if not n:
+            print(f"{DIM}({res.status}, {res.seconds:.1f} s, no model used){RESET}")
             return
         print(f"{DIM}({n} tr{'y' if n == 1 else 'ies'}, kept #{res.kept + 1}, {res.agree} agree, {res.status}, "
               f"{res.seconds:.1f} s" + (f", {res.skipped} skipped for time" if res.skipped else "") + f"){RESET}")

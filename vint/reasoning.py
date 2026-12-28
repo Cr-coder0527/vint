@@ -51,7 +51,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from vint import agree, certainty, resources, verify, watch
+from vint import agree, certainty, resources, verify, watch, without
 from vint.chat_format import detect_lang
 from vint.family import LEVELS, fold, spec as level_spec
 
@@ -214,6 +214,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         problem = exercise(question, history, tools, mode)
     from vint.neural import registry, route
     from vint.neural.writer import brain_for
+    bare = without.is_on(brain)
     brain = brain_for(profile, brain)  # the network this profile writes with; nothing is loaded before it writes
     if not registry.of(profile).own and not route.stands(problem):
         leads, problem = problem, None
@@ -226,7 +227,7 @@ def respond(brain, tools, history, question, profile, level, max_time=None, hard
         # scan results to interpret: the data computed, the dictionary's cards, the model's explanations, checked
         from vint import scan_explain
         return scan_explain.respond(brain, tools, history, question, profile, level, problem, max_time, hard_deadline,
-                                    mode, research, on_try, on_start, printer_for, on_result, on_prefill, t0)
+                                    mode, research, on_try, on_start, printer_for, on_result, on_prefill, t0, bare)
     own = registry.of(profile).own
     if own and getattr(problem, "left", None) and _of_the_network(problem):
         problem.knowledge = ""  # a question on this very network, for a model that is not given what was computed: said unanswered
@@ -313,6 +314,14 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
         res = Result(segs, "clarify", profile.id, level, [], 0, 0, time.time() - t0, 0, research, 0, [], lang, u)
         res.diagnostic = diagnostic(res, timings)
         res.diagnostic["ambiguity"] = amb.as_dict()
+        return res
+    if not other and without.is_on(brain):  # no weights here: the dictionaries, or a plain "not without the model"
+        text, status = without.answer(question, tools, lang if lang in without.HELLO else "en", chat=is_chat(question))
+        segs = [{"text": text}]
+        history.append({"user": question})
+        history.append({"assistant": segs})
+        res = Result(segs, status, profile.id, level, [], 0, 0, time.time() - t0, 0, research, 0, [], lang, u)
+        res.diagnostic = diagnostic(res, timings)
         return res
     t = time.time()
     ev = gather_evidence(u, tools, research, lang, mode)

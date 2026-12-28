@@ -1,0 +1,35 @@
+{
+  "id": "http-502",
+  "says": [
+    "502 bad gateway",
+    "bad gateway",
+    "error 502",
+    "erreur 502",
+    "http 502"
+  ],
+  "name": {
+    "EN": "502 Bad Gateway",
+    "FR": "502 Bad Gateway"
+  },
+  "means": {
+    "EN": "The web server in front (nginx, a load balancer, a CDN) works; the application behind it gave no valid answer. It is stopped, crashed, or not on the port or socket the front one is told to use.",
+    "FR": "Le serveur web de devant (nginx, un répartiteur, un CDN) marche ; l'application derrière n'a pas donné de réponse valable. Elle est arrêtée, plantée, ou pas sur le port ou la socket que celui de devant utilise."
+  },
+  "rules_out": {
+    "EN": "Your own connection and the site's public name: a web server did answer you. The name or address the front server uses for the application can still be wrong.",
+    "FR": "Ta connexion et le nom public du site : un serveur web t'a bien répondu. Le nom ou l'adresse que celui de devant utilise pour l'application peut encore être faux."
+  },
+  "check": {
+    "EN": [
+      "Read what the front server says: `sudo tail -n 50 /var/log/nginx/error.log`",
+      "On the server, ask the application directly: `curl -i http://127.0.0.1:PORT/`",
+      "See whether it runs and listens: `sudo ss -ltnp`"
+    ],
+    "FR": [
+      "Lis ce que dit le serveur de devant : `sudo tail -n 50 /var/log/nginx/error.log`",
+      "Sur le serveur, interroge l'application directement : `curl -i http://127.0.0.1:PORT/`",
+      "Regarde si elle tourne et écoute : `sudo ss -ltnp`"
+    ]
+  },
+  "source": "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.3"
+}

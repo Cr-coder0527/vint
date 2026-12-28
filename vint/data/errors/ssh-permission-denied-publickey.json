@@ -1,0 +1,33 @@
+{
+  "id": "ssh-permission-denied-publickey",
+  "says": [
+    "permission denied (publickey"
+  ],
+  "name": {
+    "EN": "Permission denied (publickey)",
+    "FR": "Permission denied (publickey)"
+  },
+  "means": {
+    "EN": "The server answered and SSH works; it accepted none of the keys you offered. Wrong user name, wrong key, or a key that is not in that user's `authorized_keys`. With loose permissions on that file, sshd ignores it.",
+    "FR": "Le serveur a répondu et SSH marche ; il n'a accepté aucune des clés présentées. Mauvais nom d'utilisateur, mauvaise clé, ou clé absente du `authorized_keys` de cet utilisateur. Si les droits de ce fichier sont trop larges, sshd l'ignore."
+  },
+  "rules_out": {
+    "EN": "The network, the firewall and the port: you reached sshd.",
+    "FR": "Le réseau, le pare-feu et le port : tu as atteint sshd."
+  },
+  "check": {
+    "EN": [
+      "See which keys are offered: `ssh -v USER@SERVER`",
+      "Offer the right one: `ssh -i ~/.ssh/KEY -o IdentitiesOnly=yes USER@SERVER`",
+      "On the server, in that user's home: `chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys`",
+      "On the server, read why: `sudo journalctl -u ssh -n 50` (`-u sshd` on Fedora or Rocky)"
+    ],
+    "FR": [
+      "Regarde quelles clés sont présentées : `ssh -v UTILISATEUR@SERVEUR`",
+      "Présente la bonne : `ssh -i ~/.ssh/CLE -o IdentitiesOnly=yes UTILISATEUR@SERVEUR`",
+      "Sur le serveur, chez cet utilisateur : `chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys`",
+      "Sur le serveur, lis la raison : `sudo journalctl -u ssh -n 50` (`-u sshd` sur Fedora ou Rocky)"
+    ]
+  },
+  "source": "https://man.openbsd.org/sshd#AUTHORIZED_KEYS_FILE_FORMAT"
+}

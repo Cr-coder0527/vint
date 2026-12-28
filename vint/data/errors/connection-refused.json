@@ -1,0 +1,31 @@
+{
+  "id": "connection-refused",
+  "says": [
+    "connection refused",
+    "connexion refusee",
+    "econnrefused"
+  ],
+  "name": {
+    "EN": "Connection refused",
+    "FR": "Connexion refusée"
+  },
+  "means": {
+    "EN": "The connection was refused: nearly always, the machine answered and nothing listens on that port. The service is stopped, listens on another port, or listens on 127.0.0.1 only. A firewall that rejects, on the machine or on the way, gives the same message.",
+    "FR": "La connexion a été refusée : presque toujours, la machine a répondu et rien n'écoute sur ce port. Le service est arrêté, écoute sur un autre port, ou n'écoute que sur 127.0.0.1. Un pare-feu qui rejette, sur la machine ou sur le chemin, donne le même message."
+  },
+  "rules_out": {
+    "EN": "A firewall that drops in silence: that times out instead. So does a machine that is off, unless something on the way refuses in its place.",
+    "FR": "Un pare-feu qui ignore en silence : cela donne un délai dépassé. Une machine éteinte aussi, sauf si un équipement du chemin refuse à sa place."
+  },
+  "check": {
+    "EN": [
+      "On the server, see what listens and where: `sudo ss -ltnp`",
+      "See the service itself: `systemctl status SERVICE`"
+    ],
+    "FR": [
+      "Sur le serveur, regarde ce qui écoute et où : `sudo ss -ltnp`",
+      "Regarde le service lui-même : `systemctl status SERVICE`"
+    ]
+  },
+  "source": "https://man7.org/linux/man-pages/man2/connect.2.html"
+}

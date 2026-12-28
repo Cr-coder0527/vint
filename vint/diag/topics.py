@@ -40,6 +40,8 @@ def detect(f):
     """The subject of a problem the user has, from the folded message; None for a question of knowledge."""
     if re.search(KNOWLEDGE, f) and not re.search(r"\b(?:mon|ma|mes|my|our|je|j'|i)\b", f):
         return None
+    if re.search(r"\b(?:bad gateway|gateway time-?out|(?:error|erreur|http|code) 50[234])\b", f):
+        return None  # a page came back to say so: the name resolves and the network works, the fault is behind the site
     from vint.diag.read import assertions, symptoms
     f = assertions(f)
     for name in ("vpn", "server", "web", "slow", "internet"):

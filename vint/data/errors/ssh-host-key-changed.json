@@ -1,0 +1,29 @@
+{
+  "id": "ssh-host-key-changed",
+  "says": [
+    "remote host identification has changed"
+  ],
+  "name": {
+    "EN": "SSH: the server's host key changed",
+    "FR": "SSH : la clé du serveur a changé"
+  },
+  "means": {
+    "EN": "The key this server shows is not the one your machine remembers. Expected after a reinstall, or when the address now belongs to another machine; otherwise, someone may be standing between you and the server.",
+    "FR": "La clé que montre ce serveur n'est pas celle que ta machine a retenue. Normal après une réinstallation, ou quand l'adresse appartient maintenant à une autre machine ; sinon, quelqu'un se tient peut-être entre toi et le serveur."
+  },
+  "rules_out": {
+    "EN": "A plain connection fault: the server did answer.",
+    "FR": "Une simple panne de connexion : le serveur a répondu."
+  },
+  "check": {
+    "EN": [
+      "Before anything else, compare the fingerprint shown with the real one, read on the server's own console: `for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $k; done`",
+      "Only if it is one of them, forget the old one: `ssh-keygen -R SERVER` (on another port than 22: `ssh-keygen -R '[SERVER]:PORT'`)"
+    ],
+    "FR": [
+      "Avant tout, compare l'empreinte affichée avec la vraie, lue sur la console du serveur : `for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $k; done`",
+      "Seulement si c'est l'une d'elles, oublie l'ancienne : `ssh-keygen -R SERVEUR` (sur un autre port que 22 : `ssh-keygen -R '[SERVEUR]:PORT'`)"
+    ]
+  },
+  "source": "https://man.openbsd.org/ssh#VERIFYING_HOST_KEYS"
+}
