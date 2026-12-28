@@ -51,3 +51,14 @@ def test_a_message_finds_its_card(q, card):
 @pytest.mark.parametrize("q", ["What is SSH?", "Is port 3306 dangerous?", "Permission denied when I open a file", "Quel port utilise Jellyfin ?"])
 def test_no_card_without_its_message(q):
     assert without.error_of(q, "en") is None
+
+
+def test_a_message_with_its_card_is_never_asked_back(monkeypatch):
+    """"connect: Network is unreachable" alone was "too broad" for the reader of questions, card or not."""
+    from vint.run_family import answer_question
+    c = {**without.error_cards()[0], "id": "x", "says": ["network is unreachable"], "name": {"EN": "Network is unreachable"}, "means": {"EN": "No route."}, "rules_out": {"EN": "The server."}, "check": {"EN": ["`ip route`"]}}
+    brain = without.NoModel()
+    ask = lambda: answer_question(brain, Tools(), [], "connect: Network is unreachable", "auto")[2]  # noqa: E731
+    monkeypatch.setattr(without, "error_cards", lambda: [c])
+    r = ask()
+    assert r.status == "sourced" and "No route." in r.segs[0]["text"]

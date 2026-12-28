@@ -305,7 +305,8 @@ def _respond(brain, tools, history, question, profile, level, max_time=None, har
     t = time.time()
     u = understand_question(question, history, tools, lang, mode)
     timings["understand"] = time.time() - t
-    amb = check_ambiguity(question, u, history, lang, mode)
+    known = not other and without.is_on(brain) and without.error_of(question, lang) is not None  # a message with its card: nothing to ask back
+    amb = None if known else check_ambiguity(question, u, history, lang, mode)
     if amb is not None and not (other and amb.kind == "vague"):  # an open model asks for what is missing by itself
         # several meanings and nothing to choose between them: ask, never guess
         segs = [{"text": amb.text(lang)}]
