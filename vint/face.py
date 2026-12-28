@@ -8,7 +8,9 @@ full dots as the answer is sure, three empty ones when it does not know. Nothing
 the output is not a terminal. Without UTF-8 the marks are plain letters."""
 import contextlib
 import os
+import shutil
 import sys
+import textwrap
 import threading
 import time
 
@@ -49,7 +51,11 @@ def answered(status, certainty, careful=False, stream=None):
     """The line under an answer: how sure, and why."""
     stream = stream or sys.stdout
     shown = stream.isatty() and "NO_COLOR" not in os.environ
+    if certainty is None:  # small talk: nothing to be sure of
+        return head(pose(status, None, careful), colour=shown, utf8=utf8(stream))
     said = f"{certainty['label']}: {certainty['why']}" if certainty.get("why") else certainty["label"]
+    if stream.isatty():  # cut between words, under the first one
+        said = "\n".join(textwrap.wrap(said, max(30, min(shutil.get_terminal_size().columns, 100)) - 6, subsequent_indent=" " * 6))
     return f"{head(pose(status, certainty['level'], careful), colour=shown, utf8=utf8(stream))} {DIM if shown else ''}{said}{RESET if shown else ''}"
 
 
